@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2c183b">
+  <meta name="description" content="Личный дневник питания: калории, нутриенты и активность.">
+  <title>Рацион — дневник питания</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect rx='18' width='64' height='64' fill='%23412556'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='%23c0a3ff' stroke-width='8' stroke-dasharray='80 30'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/style.css">
+  <script type="module" src="./src/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="./" aria-label="Рацион — главная"><span class="brand-symbol"></span><span>рацион<span class="brand-dot">.</span></span></a>
+    <div class="sidebar-caption">ДНЕВНИК ПИТАНИЯ</div>
+    <nav aria-label="Разделы">
+      <button data-tab="diary" class="nav-item active"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9h8M8 13h8M8 17h4"/></svg>Мой день</button>
+      <button data-tab="statistics" class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V12M12 19V5M19 19V9"/></svg>Статистика</button>
+      <button data-tab="profile" class="nav-item"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20a7 7 0 0 1 14 0"/></svg>Мой профиль</button>
+    </nav>
+    <div class="sidebar-bottom"><div class="sidebar-note"><span>МАЛЕНЬКИЕ ШАГИ</span><p>Забота о себе<br>начинается с привычек.</p><div class="note-orbit" aria-hidden="true"></div></div><button id="connection-button" class="connection"><i id="status-dot"></i><span id="server-label">Подключить сервер</span><span>↗</span></button></div>
+  </aside>
+  <main>
+    <header class="topbar"><span id="breadcrumb">Личное пространство <span>/</span> Мой день</span><div class="header-right"><div id="account-box" class="account-box" hidden><strong id="account-username"></strong><button id="logout-button" class="logout-button">Выйти</button></div><span class="header-caption">В своём ритме</span><button id="profile-shortcut" class="avatar" aria-label="Открыть профиль">Я</button></div></header>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <section id="welcome" class="welcome" hidden><span class="eyebrow">ТВОЙ РИТМ. ТВОЙ БАЛАНС.</span><h1>Питание, которое<br>видно целиком<span>.</span></h1><p>Калории, нутриенты и активность.<br>Всё, что помогает понимать свой день.</p><button id="welcome-connect" class="primary">Подключить сервер <span>↗</span></button><div class="welcome-note">Запусти сервер дневника и укажи его адрес.</div><div class="welcome-orbit" aria-hidden="true"></div></section>
+    <section id="auth" class="auth-view" hidden>
+      <div class="panel auth-card"><span class="eyebrow">ТВОЁ ЛИЧНОЕ ПРОСТРАНСТВО</span><h1 id="auth-title">С возвращением</h1><p class="muted">Войди, чтобы продолжить свой дневник, или создай новый аккаунт.</p>
+        <div class="segmented" role="group" aria-label="Вход и регистрация"><button type="button" data-auth-mode="login" class="selected">Вход</button><button type="button" data-auth-mode="register">Регистрация</button></div>
+        <form id="auth-form">
+          <label for="auth-username">Логин<input id="auth-username" name="username" required minlength="3" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_.\-]*" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="Например, alex_21"></label>
+          <p class="form-note">3–32 символа: латинские буквы, цифры, точка, дефис или подчёркивание. Регистр не учитывается.</p>
+          <label for="auth-password">Пароль<input id="auth-password" name="password" type="password" required minlength="1" maxlength="128" autocomplete="current-password" placeholder="Для регистрации — от 8 символов"></label>
+          <label id="auth-confirm-field" for="auth-confirm" hidden>Повтори пароль<input id="auth-confirm" type="password" maxlength="128" autocomplete="new-password" disabled></label>
+          <label class="remember-label" for="auth-remember"><input id="auth-remember" type="checkbox">Запомнить вход в этом браузере на 7 дней</label>
+          <p id="auth-error" class="error-text" role="alert"></p><button id="auth-submit" class="primary full" type="submit">Войти</button>
+        </form>
+      </div><p class="auth-caption">Профиль, дневник, активность и свои продукты доступны только твоему аккаунту. Восстановление пароля по почте пока не предусмотрено.</p>
+    </section>
+    <section id="diary" class="view" hidden>
+      <div class="page-heading"><div><span class="eyebrow">КАЖДЫЙ ДЕНЬ ИМЕЕТ ЗНАЧЕНИЕ</span><h1 id="greeting">Мой день<span class="heading-dot">.</span></h1><p>Меньше догадок. Больше баланса.</p></div><div class="date-picker"><button id="previous-day" aria-label="Предыдущий день">‹</button><input id="day" type="date" aria-label="Дата дневника"><button id="next-day" aria-label="Следующий день">›</button></div></div>
+      <section class="overview" aria-label="Баланс дня">
+        <div class="ring-area">
+          <div class="segmented ring-switch" role="group" aria-label="Вид кольца"><button id="mode-calories" data-ring-mode="calories" class="selected" aria-pressed="true">Калории</button><button id="mode-nutrients" data-ring-mode="nutrients" aria-pressed="false">Нутриенты</button></div>
+          <div class="ring-stage" id="ring-stage" data-mode="calories">
+            <div class="ring-aura" aria-hidden="true"></div>
+            <svg id="nutrition-ring" viewBox="0 0 360 360" aria-label="Кольцо калорий и нутриентов">
+              <defs><linearGradient id="calorie-gradient" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#d6b8ff"/><stop offset="100%" stop-color="#9c74f4"/></linearGradient></defs>
+              <circle class="ring-track" cx="180" cy="180" r="142" fill="none" stroke-width="24"/>
+              <g id="calorie-arcs" class="calorie-arcs" transform="rotate(-90 180 180)"><circle id="calorie-progress" cx="180" cy="180" r="142" fill="none" stroke="url(#calorie-gradient)" stroke-width="24" stroke-linecap="round" pathLength="100" stroke-dasharray="0 100"/><circle id="calorie-overflow" cx="180" cy="180" r="142" fill="none" stroke="#ff7489" stroke-width="24" stroke-linecap="butt" pathLength="100" stroke-dasharray="0 100"/></g>
+              <g id="nutrient-arcs" class="nutrient-arcs"></g>
+            </svg>
+            <div class="ring-center" aria-live="polite" aria-atomic="true"><div id="ring-eyebrow" class="ring-eyebrow">Съедено за день</div><div class="ring-value" id="ring-value">0</div><div class="ring-denominator" id="ring-denominator">из — ккал</div><div class="ring-badge" id="ring-badge">0% от цели</div></div>
+          </div>
+          <div id="ring-caption" class="ring-caption"><i></i><span>Всё начинается с первого приёма пищи</span></div>
+        </div>
+        <div class="balance-panel">
+          <div class="balance-heading"><div><span class="eyebrow">НА СЕГОДНЯ</span><h2 id="balance-title">Твой баланс</h2></div><span class="mini-icon">↗</span></div>
+          <div id="energy-details"><div class="balance-remaining"><span id="remaining-label">Осталось до цели</span><strong id="remaining-value">— <small>ккал</small></strong><div id="target-description">Базовая цель — ккал</div></div><div class="energy-parts"><div><span class="energy-icon">◉</span><span>Съедено</span><strong id="consumed-detail">0</strong><small>ккал</small></div><div><span class="energy-icon activity-icon">↯</span><span>Активность</span><strong id="burned-detail">0</strong><small>ккал</small></div></div><div class="balance-footnote" id="maintenance-note">Норма поддержания — ккал</div></div>
+          <div id="nutrient-details" hidden><p class="muted compact">Нажми на сегмент кольца или нутриент, чтобы посмотреть детали.</p><div id="nutrient-legend" class="nutrient-legend"></div><div class="nutrient-info" id="nutrient-info"><span>ДОЛИ ПО ЭНЕРГИИ</span><p>Белки и углеводы: 4 ккал/г.<br>Жиры: 9 ккал/г.</p></div></div>
+        </div>
+      </section>
+      <section class="activity-panel" aria-labelledby="activity-heading"><div class="activity-top"><div class="activity-heading"><span class="activity-emblem">↯</span><div><h2 id="activity-heading">Движение тоже считается</h2><p id="activity-summary">Добавь прогулку или тренировку</p></div></div><button id="add-activity" class="secondary">＋ Активность</button></div><div id="activities" class="activity-list"></div></section>
+      <div class="section-heading"><div><h2>Приёмы пищи <span id="entry-count" class="count">0</span></h2><p>Что было на твоей тарелке</p></div><button id="add-entry" class="primary">＋ Добавить еду</button></div>
+      <div id="meals" class="meals-grid"></div>
+      <div class="day-footer"><div class="day-footer-copy"><span class="check-icon">✓</span><div><strong id="day-status">Дневник ещё заполняется</strong><p id="day-status-hint">Подтверди, когда запишешь все приёмы пищи и активность.</p></div></div><button id="complete-day" class="secondary">День заполнен</button></div>
+      <p class="page-footnote">Расчётная норма — ориентир. Учитывай только дополнительную активность сверх обычной, выбранной в профиле.</p>
+    </section>
+    <section id="profile" class="view" hidden>
+      <div class="page-heading"><div><span class="eyebrow">ОТПРАВНАЯ ТОЧКА</span><h1>Мой профиль<span class="heading-dot">.</span></h1><p>Несколько деталей, чтобы рассчитать ориентир на день.</p></div><span class="pill">18+</span></div>
+      <form id="profile-form" class="panel profile-form">
+        <label class="wide" for="profile-name">Как тебя зовут<input id="profile-name" name="name" maxlength="60" autocomplete="given-name" placeholder="Имя — по желанию"></label>
+        <label for="profile-sex">Пол для расчёта<select id="profile-sex" name="sex"><option value="male">Мужской</option><option value="female">Женский</option></select></label>
+        <label for="profile-age">Возраст<input id="profile-age" name="age" type="number" min="18" max="100" required placeholder="лет"></label>
+        <label for="profile-height">Рост, см<input id="profile-height" name="height" type="number" min="120" max="230" step="0.1" required placeholder="см"></label>
+        <label for="profile-weight">Вес, кг<input id="profile-weight" name="weight" type="number" min="35" max="350" step="0.1" required placeholder="кг"></label>
+        <label class="wide" for="profile-activity">Обычная активность<select id="profile-activity" name="activity"><option value="sedentary">Низкая — преимущественно сидячий день</option><option value="light">Лёгкая — прогулки, небольшие нагрузки</option><option value="moderate">Средняя — регулярные тренировки</option><option value="high">Высокая — интенсивные нагрузки</option></select></label>
+        <label for="profile-goal">Моя цель<select id="profile-goal" name="goal"><option value="lose">Снизить вес</option><option value="maintain">Поддерживать вес</option><option value="gain">Набрать вес</option></select></label>
+        <label for="profile-target">Своя цель, ккал<input id="profile-target" name="target_override" type="number" min="1200" max="6000" placeholder="Рассчитать автоматически"></label>
+        <div class="wide form-note">Формула Миффлина — Сан Жеора и коэффициент обычной активности. Автоцель: −15% для снижения, +10% для набора. Приблизительный ориентир для взрослых. Уже начатые дни сохраняют прошлую норму. В дневник добавляй только нагрузку сверх учтённой здесь.</div>
+        <div class="wide form-actions"><button class="primary" type="submit">Сохранить профиль</button><span id="profile-estimate" class="muted"></span></div>
+      </form>
+    </section>
+    <section id="statistics" class="view" hidden><div class="page-heading"><div><span class="eyebrow">ОБЩАЯ КАРТИНА</span><h1>Статистика<span class="heading-dot">.</span></h1><p>Один день — часть большого пути.</p></div><input id="month" type="month" aria-label="Месяц статистики"></div><div id="statistics-content"></div></section>
+  </main>
+  <dialog id="connection-dialog"><form id="connection-form"><div class="dialog-heading"><h2>Подключение сервера</h2><button type="button" class="icon-button" data-close aria-label="Закрыть">×</button></div><p class="muted">Запусти сервер дневника и введи его адрес. Он сохранится в этом браузере.</p><label for="server-input">Адрес сервера<input id="server-input" name="server" required placeholder="http://localhost:8000" autocomplete="url"></label><p class="form-note">Личный сервер хранит профиль и дневник. При смене адреса откроются данные другого сервера.</p><p id="connection-error" class="error-text" role="alert"></p><button class="primary" type="submit">Подключиться</button></form></dialog>
+  <dialog id="food-dialog"><div class="dialog-heading"><div><span class="eyebrow" id="food-date">МОЙ ДНЕВНИК</span><h2 id="food-title">Добавить еду</h2></div><button type="button" class="icon-button" data-close aria-label="Закрыть">×</button></div><div class="segmented" id="food-modes"><button data-mode="search" class="selected">Найти продукт</button><button data-mode="quick">Быстрая запись</button><button data-mode="custom">Свой продукт</button></div><form id="food-form"><label for="food-meal">Приём пищи<select name="meal" id="food-meal"><option value="breakfast">Завтрак</option><option value="lunch">Обед</option><option value="dinner">Ужин</option><option value="snack">Перекус</option></select></label><div id="search-fields"><label for="product-search">Название продукта<input id="product-search" type="search" placeholder="Например, рис, яйцо или яблоко" autocomplete="off"></label><div id="search-results" class="search-results" aria-live="polite"></div><div id="selected-product" class="selected-product" hidden></div><label for="portion-grams">Масса порции, г<input name="grams" id="portion-grams" type="number" min="0.1" max="10000" step="0.1" value="100"></label><p id="portion-preview" class="form-note"></p></div><div id="manual-fields" hidden><label>Название<input name="name" maxlength="160" placeholder="Например, домашний салат"></label><div class="form-note" id="manual-hint">Укажи значения для всей съеденной порции.</div><div class="nutrient-inputs"><label>Калории, ккал<input name="calories" type="number" min="0" max="20000" step="0.1"></label><label>Белки, г<input name="protein" type="number" min="0" max="2000" step="0.1"></label><label>Жиры, г<input name="fat" type="number" min="0" max="2000" step="0.1"></label><label>Углеводы, г<input name="carbs" type="number" min="0" max="2000" step="0.1"></label></div></div><p id="food-error" class="error-text" role="alert"></p><button id="food-submit" class="primary full" type="submit">Добавить в дневник</button></form></dialog>
+  <dialog id="activity-dialog">
+    <div class="dialog-heading"><div><span class="eyebrow">ДВИЖЕНИЕ ЗА ДЕНЬ</span><h2 id="activity-title">Добавить активность</h2></div><button type="button" class="icon-button" data-close aria-label="Закрыть">×</button></div>
+    <form id="activity-form">
+      <label for="activity-kind">Тип активности<select id="activity-kind" name="kind"><option value="walk">Ходьба</option><option value="workout">Тренировка</option><option value="other">Другая активность</option></select></label>
+      <label for="activity-name">Название<input id="activity-name" name="name" maxlength="120" placeholder="По желанию, например: вечерняя прогулка"></label>
+      <label id="walking-mode-field" for="walking-mode">Как рассчитать расход<select id="walking-mode" name="calculation"><option value="duration">По длительности</option><option value="steps">По количеству шагов</option><option value="manual">Ввести калории вручную</option></select></label>
+      <label id="walking-pace-field" for="walking-pace">Темп ходьбы<select id="walking-pace" name="pace"><option value="slow">Спокойный · около 3,5 км/ч</option><option value="normal" selected>Обычный · около 5 км/ч</option><option value="brisk">Быстрый · около 6 км/ч</option></select></label>
+      <div class="nutrient-inputs">
+        <label id="activity-calories-field" for="activity-calories">Потрачено, ккал<input id="activity-calories" name="calories" type="number" min="0.01" max="10000" step="0.01" placeholder="По часам или тренажёру"></label>
+        <label id="activity-minutes-field" for="activity-minutes">Длительность, мин<input id="activity-minutes" name="minutes" type="number" min="1" max="1440" step="1" placeholder="Например, 45"></label>
+        <label id="walking-steps-field" for="walking-steps" hidden>Шаги этой прогулки<input id="walking-steps" name="steps" type="number" min="1" max="100000" step="1" placeholder="Например, 6000"></label>
+      </div>
+      <div id="walk-estimate" class="walk-estimate" aria-live="polite"></div>
+      <p class="form-note activity-explainer">Расход оценивается по весу и темпу; по шагам дополнительно предполагается длина шага по росту. Это приблизительная оценка активных калорий. Учитывай только нагрузку сверх обычной активности из профиля — не добавляй одну прогулку одновременно по шагам и по времени.</p>
+      <p id="activity-error" class="error-text" role="alert"></p><button class="primary full" type="submit">Сохранить активность</button>
+    </form>
+  </dialog>
+</body>
+</html>

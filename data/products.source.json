@@ -1,0 +1,10 @@
+{
+  "source": "USDA FoodData Central SR Legacy, April 2018",
+  "imported": 7793,
+  "translated": 99,
+  "source_url": "https://fdc.nal.usda.gov/download-datasets/",
+  "mirror": "https://github.com/PRIYAN-A-1/FOOD-NUTRITION-DATASET-/blob/main/food_nutrition_dataset/data/foods.csv",
+  "mirror_git_blob_sha": "1c54a7eb87ae4f5e9b296bac6820615326eed02d",
+  "import_csv_sha256": "90a412b7037e0582c265e713b6028cf1fee9510a7ff913bfbe228e2865cd7215",
+  "license": "CC0-1.0 / public domain"
+}
