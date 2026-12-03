@@ -102,7 +102,7 @@ def run():
                 expect(page.locator("#ring-eyebrow")).to_have_text("Жиры")
                 expect(page.locator("#ring-value")).to_have_text("80")
                 page.locator("#mode-calories").click()
-                # Exercise expands target: 2200 + 500 > 2600 consumed.
+                # Exercise is subtracted once: 2600 - 500 = 2100 against target 2200.
                 page.locator("#add-activity").click()
                 page.locator("#activity-kind").select_option("workout")
                 page.locator("#activity-name").fill("Вечерняя тренировка")
@@ -113,6 +113,9 @@ def run():
                 expect(page.locator("#remaining-value")).to_contain_text("100")
                 expect(page.locator("#calorie-overflow")).to_have_attribute("stroke-dasharray", "0 100")
                 expect(page.locator("#burned-detail")).to_have_text("500")
+                expect(page.locator("#ring-value")).to_have_text("2\xa0100")
+                expect(page.locator("#ring-denominator")).to_have_text("из 2\xa0200 ккал")
+                expect(page.locator("#consumed-detail")).to_have_text("2\xa0600")
                 page.locator("#complete-day").click()
                 expect(page.locator("#day-status")).to_have_text("День заполнен и учтён в статистике")
                 # Editing activity reopens a completed day.
@@ -125,6 +128,7 @@ def run():
                 # Activity persists through reload and history navigation.
                 page.reload()
                 expect(page.locator("#burned-detail")).to_have_text("300")
+                expect(page.locator("#ring-value")).to_have_text("2\xa0300")
                 page.locator("#complete-day").click()
                 page.locator('[data-tab="statistics"]').click()
                 expect(page.locator("#statistics-content")).to_contain_text("300")
@@ -141,7 +145,7 @@ def run():
                 # Reduced motion must suppress both CSS transitions and numeric tweening.
                 page.emulate_media(reduced_motion="reduce")
                 page.locator("#mode-calories").click()
-                expect(page.locator("#ring-value")).to_have_text("2\xa0600")
+                expect(page.locator("#ring-value")).to_have_text("2\xa0300")
                 assert page.locator("#calorie-progress").evaluate("el => getComputedStyle(el).transitionDuration") == "0s"
                 assert not errors, errors
                 browser.close()

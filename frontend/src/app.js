@@ -210,7 +210,7 @@ function renderNutrientArcs() {
 function renderRing() {
   if (!state.day) return;
   const day = state.day;
-  const ring = calorieRing(day.totals.calories, day.adjusted_target);
+  const ring = calorieRing(day.totals.calories, day.target, day.activity_calories);
   const nutrientMode = state.ringMode === 'nutrients';
   const stage = $('#ring-stage');
   stage.dataset.mode = state.ringMode;
@@ -237,12 +237,12 @@ function renderRing() {
   $('#balance-title').textContent = nutrientMode ? 'Баланс нутриентов' : 'Твой баланс';
   $('#ring-caption').classList.toggle('over', !nutrientMode && ring.excess > 0);
   if (!nutrientMode) {
-    $('#ring-eyebrow').textContent = 'Съедено за день';
-    animateValue(day.totals.calories);
-    $('#ring-denominator').textContent = `из ${number(day.adjusted_target)} ккал`;
+    $('#ring-eyebrow').textContent = 'Баланс калорий';
+    animateValue(ring.net);
+    $('#ring-denominator').textContent = `из ${number(day.target)} ккал`;
     $('#ring-badge').textContent = `${ring.percent}% от цели`;
-    $('#ring-caption span').textContent = ring.excess ? `Превышение на ${number(ring.excess)} ккал · красная дуга` : 'Баланс питания с учётом активности';
-    $('#nutrition-ring').setAttribute('aria-label', `Калории: ${number(day.totals.calories)} из ${number(day.adjusted_target)}; ${ring.percent}%${ring.excess ? ', превышение ' + number(ring.excess) + ' ккал' : ''}`);
+    $('#ring-caption span').textContent = ring.excess ? `Превышение на ${number(ring.excess)} ккал · красная дуга` : 'Съедено минус потрачено на активность';
+    $('#nutrition-ring').setAttribute('aria-label', `Баланс калорий: ${number(ring.net)} из ${number(day.target)}; съедено ${number(day.totals.calories)}, потрачено ${number(day.activity_calories)}; ${ring.percent}%${ring.excess ? ', превышение ' + number(ring.excess) + ' ккал' : ''}`);
   } else {
     const segments = nutrientSegments(day.totals);
     const selected = segments.find(item => item.key === state.nutrient);
@@ -258,7 +258,7 @@ function renderRing() {
   $('.balance-remaining').classList.toggle('is-over', ring.excess > 0);
   $('#remaining-label').textContent = ring.excess ? 'Выше дневной цели' : 'Осталось до цели';
   $('#remaining-value').innerHTML = `${number(ring.excess || ring.remaining)} <small>ккал</small>`;
-  $('#target-description').textContent = `Базовая цель ${number(day.target)}${day.activity_calories ? ` + активность ${number(day.activity_calories)}` : ''} ккал`;
+  $('#target-description').textContent = `${number(day.totals.calories)} − ${number(day.activity_calories)} = ${number(ring.net)} ккал · цель ${number(day.target)}`;
   $('#consumed-detail').textContent = number(day.totals.calories);
   $('#burned-detail').textContent = number(day.activity_calories);
   $('#maintenance-note').textContent = `Норма поддержания ${number(day.maintenance)}${day.activity_calories ? ` + активность ${number(day.activity_calories)}` : ''} ккал`;

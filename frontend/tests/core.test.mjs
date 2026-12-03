@@ -73,7 +73,7 @@ test('API propagates connection failures', async () => {
 });
 
 test('an empty day never draws a false progress dot or red overflow', () => {
-  assert.deepEqual(calorieRing(0, 2000), { progress: 0, overflow: 0, percent: 0, remaining: 2000, excess: 0 });
+  assert.deepEqual(calorieRing(0, 2000), { net: 0, progress: 0, overflow: 0, percent: 0, remaining: 2000, excess: 0 });
 });
 
 test('below and exactly at target have no red sector', () => {
@@ -90,9 +90,30 @@ test('only excess calories form the red arc', () => {
   assert.equal(result.percent, 125);
 });
 
-test('activity expands target, reducing overflow without changing food intake', () => {
-  assert.equal(calorieRing(2500, 2000 + 500).overflow, 0);
-  assert.equal(calorieRing(2500, 2000 + 600).remaining, 100);
+test('activity is subtracted from food once and the ring keeps the base target', () => {
+  const ring = calorieRing(2500, 2000, 600);
+  assert.equal(ring.net, 1900);
+  assert.equal(ring.progress, 95);
+  assert.equal(ring.percent, 95);
+  assert.equal(ring.remaining, 100);
+  assert.equal(ring.overflow, 0);
+  assert.equal(calorieRing(2500, 2000, 500).remaining, 0);
+});
+
+test('changing or deleting activity updates net calories and overflow', () => {
+  assert.equal(calorieRing(2600, 2200, 500).net, 2100);
+  assert.equal(calorieRing(2600, 2200, 300).excess, 100);
+  assert.equal(calorieRing(2600, 2200, 0).excess, 400);
+  assert.ok(Math.abs(calorieRing(2600, 2200, 300).overflow - 100 / 22) < 1e-10);
+});
+
+test('activity above intake preserves negative balance without a negative SVG arc', () => {
+  const ring = calorieRing(200, 2000, 500);
+  assert.equal(ring.net, -300);
+  assert.equal(ring.progress, 0);
+  assert.equal(ring.percent, 0);
+  assert.equal(ring.overflow, 0);
+  assert.equal(ring.remaining, 2300);
 });
 
 test('more than two daily targets saturates red but preserves true excess', () => {

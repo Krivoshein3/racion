@@ -45,14 +45,16 @@ export function normalizeServer(value) {
   return url.origin;
 }
 
-export function calorieRing(consumed, target) {
-  const ratio = target > 0 ? Math.max(0, consumed) / target : 0;
+export function calorieRing(consumed, target, burned = 0) {
+  const net = Math.round((consumed - burned) * 100) / 100;
+  const ratio = target > 0 ? Math.max(0, net) / target : 0;
   return {
+    net,
     progress: Math.min(1, ratio) * 100,
     overflow: Math.min(1, Math.max(0, ratio - 1)) * 100,
     percent: Math.round(ratio * 100),
-    remaining: Math.max(0, target - consumed),
-    excess: Math.max(0, consumed - target),
+    remaining: Math.max(0, target - net),
+    excess: Math.max(0, net - target),
   };
 }
 

@@ -79,7 +79,7 @@ test('standalone preview starts its diary without any server or network', async 
   assert.equal(app.elements.get('welcome').hidden, true, app.elements.get('notice')?.textContent);
   assert.equal(app.elements.get('diary').hidden, false);
   assert.match(app.elements.get('greeting').innerHTML, /Александр/);
-  assert.equal(app.elements.get('ring-value').textContent, '1\u00a0580');
+  assert.equal(app.elements.get('ring-value').textContent, '1\u00a0340');
   assert.equal(app.elements.get('server-label').textContent, 'Автономная демонстрация');
   assert.equal(app.elements.get('connection-button').disabled, true);
 });
@@ -150,4 +150,27 @@ test('registration UI rejects mismatched passwords before sending a request', as
   app.elements.get('auth-password').value = 'first-password';
   app.elements.get('auth-confirm').value = 'second-password';
   await assert.rejects(vm.runInContext('submitAuth()', app.context), /Пароли не совпадают/);
+});
+
+
+test('the actual ring view subtracts workouts, keeps food and macros, and restores after deletion', async () => {
+  const app = runPreview();
+  for (let i = 0; i < 10; i++) await new Promise(setImmediate);
+  vm.runInContext(`state.day.totals = {calories: 2600, protein: 120, fat: 80, carbs: 250};
+    state.day.target = 2200; state.day.adjusted_target = 2700;
+    state.day.activity_calories = 500; state.ringMode = 'calories'; renderRing();`, app.context);
+  assert.equal(app.elements.get('ring-value').textContent, '2\u00a0100');
+  assert.equal(app.elements.get('ring-denominator').textContent, 'из 2\u00a0200 ккал');
+  assert.equal(app.elements.get('consumed-detail').textContent, '2\u00a0600');
+  assert.equal(app.elements.get('burned-detail').textContent, '500');
+  assert.equal(app.elements.get('calorie-overflow').getAttribute('stroke-dasharray'), '0 100');
+  vm.runInContext(`state.ringMode = 'nutrients'; state.nutrient = 'protein'; renderRing();`, app.context);
+  assert.equal(app.elements.get('ring-value').textContent, '120');
+  vm.runInContext(`state.ringMode = 'calories'; state.day.activity_calories = 0;
+    state.day.adjusted_target = 2200; renderRing();`, app.context);
+  assert.equal(app.elements.get('ring-value').textContent, '2\u00a0600');
+  assert.ok(Number(app.elements.get('calorie-overflow').getAttribute('stroke-dasharray').split(' ')[0]) > 18);
+  vm.runInContext(`state.day.activity_calories = 3000; renderRing();`, app.context);
+  assert.equal(app.elements.get('ring-value').textContent, '-400');
+  assert.equal(app.elements.get('calorie-progress').getAttribute('stroke-dasharray'), '0 100');
 });
