@@ -25,6 +25,23 @@ if (!demoData) {
 }
 
 // Extend existing previews without deleting their diary or user-created products.
+function demoTargets(body) {
+  const resting = Math.round(10 * body.weight + 6.25 * body.height - 5 * body.age + (body.sex === 'male' ? 5 : -161));
+  const maintenance = Math.round(resting * ({ sedentary: 1.2, light: 1.375, moderate: 1.55, high: 1.725 })[body.activity]);
+  const target = body.target_override || Math.max(body.sex === 'male' ? 1500 : 1200, Math.round(maintenance * ({ lose: .85, maintain: 1, gain: 1.1 })[body.goal]));
+  return {resting, maintenance, target};
+}
+function repairDemoTargets() {
+  const profile = demoData.profile;
+  const estimates = demoTargets(profile);
+  for (const key of ['target','maintenance','resting']) {
+    if (!Number.isFinite(profile[key]) || profile[key] <= 0) profile[key] = estimates[key];
+  }
+  for (const day of Object.values(demoData.days)) {
+    if (!Number.isFinite(day.target) || day.target <= 0) day.target = profile.target;
+  }
+}
+repairDemoTargets();
 if (typeof PREVIEW_CATALOG !== 'undefined') {
   const imported = new Map(PREVIEW_CATALOG.map(p => [p.source_id, p]));
   demoData.products = demoData.products.filter(p => !imported.has(p.source_id));
@@ -74,9 +91,7 @@ async function demoFetch(input, options = {}) {
     else if (path === '/api/auth/me') value = { id: 1, username: 'demo' };
     else if (path === '/api/profile') {
       if (method === 'PUT') {
-        const resting = Math.round(10 * body.weight + 6.25 * body.height - 5 * body.age + (body.sex === 'male' ? 5 : -161));
-        const maintenance = Math.round(resting * ({ sedentary: 1.2, light: 1.375, moderate: 1.55, high: 1.725 })[body.activity]);
-        const target = body.target_override || Math.max(body.sex === 'male' ? 1500 : 1200, Math.round(maintenance * ({ lose: .85, maintain: 1, gain: 1.1 })[body.goal]));
+        const {resting, maintenance, target} = demoTargets(body);
         demoData.profile = { ...body, resting, maintenance, target };
       }
       value = demoData.profile;

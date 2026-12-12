@@ -558,3 +558,12 @@ select option {background:#342144;color:#f0e5ff}
   #undo-box {bottom:90px}
   .mean-row {gap:6px;font-size:11px}
 }
+
+.weight-chart .view-switch {display:flex;flex-wrap:wrap;gap:4px;padding:4px;margin:18px 0 12px;width:fit-content;border-radius:16px;background:#1a102a88}
+.view-switch button {background:transparent;padding:9px 13px;border-radius:12px;color:#dacbe9;font-size:13px;transition:background .18s,color .18s}
+.view-switch button[aria-pressed="true"] {background:#624482;color:white}
+.weight-chart[data-view="kg"] [data-curve="rolling"],
+.weight-chart[data-view="rolling"] [data-curve="kg"],
+.weight-chart[data-view="both"] i[data-curve="rolling"] {display:none}
+.weight-chart[data-view="both"] polyline[data-curve="rolling"] {stroke-dasharray:7 5}
+.weight-chart[data-view="rolling"] polyline[data-curve="rolling"] {stroke-dasharray:7 5}

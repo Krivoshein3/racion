@@ -174,3 +174,17 @@ test('the actual ring view subtracts workouts, keeps food and macros, and restor
   assert.equal(app.elements.get('ring-value').textContent, '-400');
   assert.equal(app.elements.get('calorie-progress').getAttribute('stroke-dasharray'), '0 100');
 });
+
+test('legacy demo restores targets for empty dates and preserves historical goals', async () => {
+  const app = runPreview();
+  for (let i=0;i<10;i++) await new Promise(setImmediate);
+  vm.runInContext(`
+    delete demoData.profile.target;
+    demoData.days['2030-01-02']={maintenance:2400};
+    demoData.days['2030-01-03']={maintenance:2400,target:1950};
+    repairDemoTargets();
+    state.day=demoDay('2030-01-01');renderRing();`,app.context);
+  assert.match(app.elements.get('remaining-value').innerHTML,/2\s200 /);
+  assert.equal(vm.runInContext("demoDay('2030-01-02').target",app.context),2200);
+  assert.equal(vm.runInContext("demoDay('2030-01-03').target",app.context),1950);
+});

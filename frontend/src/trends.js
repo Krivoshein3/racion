@@ -167,6 +167,13 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
       }
     } catch { if(request===weekSeq) track.innerHTML=''; }
   }
+  let weightView='kg';
+  const views={kg:'Замеры',rolling:'Среднее за 7 дней',both:'Обе линии'};
+  function weightControls() {
+    return `<section class="weight-chart" data-view="${weightView}">
+      <div role="group" aria-label="График веса" class="view-switch">${Object.entries(views).map(([k,label])=>
+        `<button type="button" data-weight-view="${k}" aria-pressed="${weightView===k}">${label}</button>`).join('')}</div>`;
+  }
   function chart(values,keys,goal=null,kg=false) {
     if(!values.length) return '<p class="form-note">Нет данных за период</p>';
     const projection=kg?forecast(values):null;
@@ -198,19 +205,19 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
       const [name,unit]=label.split(', ');
       return name+' · '+number(v[key])+' '+unit+(key==='rolling'?' ('+v.count+' зам.)':'');
     })].join('\n');
-    return `<div class="tools">${series.map(([,label],i)=>`<span style="color:${colors[i]}">● ${label}</span>`).join('')}${goal?' · Цель '+goal+' кг':''}</div>
+    return `${kg?weightControls():''}<div class="tools">${series.map(([key,label],i)=>`<span data-curve="${key}" style="color:${colors[i]}">${key==='rolling'?'┅':'●'} ${label}</span>`).join('')}${goal?' · Цель '+goal+' кг':''}</div>
     <div class="plot">
       ${ticks.map(t=>`<div class="level" style="top:${y(t)}%"><span>${Number(t.toFixed(2)).toLocaleString('ru-RU')}</span></div>`).join('')}
       <svg class="trend" viewBox="0 0 600 180" preserveAspectRatio="none">
       ${projection?`<polygon fill="#fcb98725" points="${path(projected,'hi')} ${path([...projected].reverse(),'lo')}"/>
       <polyline fill="none" stroke="#fcb987" stroke-width="2" stroke-dasharray="5 4" points="${path(projected,'mid')}"/>`:''}
     ${goal?`<path stroke="#64e1c4" stroke-dasharray="6 4" d="M0 ${1.8*y(goal)}h600"/>`:''}
-      ${series.map(([key],i)=>`<polyline vector-effect="non-scaling-stroke" stroke="${colors[i]}" stroke-width="${kg&&!i?1.2:2.5}" opacity="${kg&&!i ? .6:1}" fill="none" points="${values.map(v=>x(v)*6+','+y(v[key])*1.8).join(' ')}"/>`).join('')}</svg>
+      ${series.map(([key],i)=>`<polyline data-curve="${key}" vector-effect="non-scaling-stroke" stroke="${colors[i]}" stroke-width="${kg&&!i?2:2.5}" opacity="${kg&&!i ? .9:1}" fill="none" points="${values.map(v=>x(v)*6+','+y(v[key])*1.8).join(' ')}"/>`).join('')}</svg>
       ${values.map(v=>`<button class="point" data-date="${v.date}" data-info="${describe(v)}" aria-label="${describe(v)}" style="left:${x(v)}%;width:${Math.min(8,94/values.length)}%">
-        ${series.map(([k],i)=>`<i style="top:${y(v[k])}%;background:${colors[i]};--size:${values.length>70?4:9}px"></i>`).join('')}
+        ${series.map(([k],i)=>`<i data-curve="${k}" style="top:${y(v[k])}%;background:${colors[i]};--size:${values.length>70?4:9}px"></i>`).join('')}
       </button>`).join('')}
       ${[...new Set([0,Math.floor(values.length/2),values.length-1])].filter(i=>!i||i===values.length-1||(x(values[i])>20&&x(values[i])<80)).map(i=>`<small style="left:${x(values[i])}%">${dateLabel(values[i])}</small>`).join('')}
-    </div>${kg?`<p class="form-note">Среднее по имеющимся замерам за 7 календарных дней. ${future?`Пунктирное продолжение на ${future.date} · ${number(future.mid)} кг (ориентир ${number(future.lo)}–${number(future.hi)}). Линейная экстраполяция по ${projection.n} замерам последних 28 дней, полоса ±2 расчётные ошибки прогноза. Фактический вес может выйти за эти границы.`:'Для продолжения тренда нужно от 8 замеров за последние 28 дней с охватом хотя бы двух недель.'}</p>`:''}`;
+    </div>${kg?`<p class="form-note">В подсказке видны замер и среднее за 7 календарных дней. ${future?`Пунктирное продолжение на ${future.date} · ${number(future.mid)} кг (ориентир ${number(future.lo)}–${number(future.hi)}). Линейная экстраполяция по ${projection.n} замерам последних 28 дней, полоса ±2 расчётные ошибки прогноза. Фактический вес может выйти за эти границы.`:'Для продолжения тренда нужно от 8 замеров за последние 28 дней с охватом хотя бы двух недель.'}</p></section>`:''}`;
   }
   document.body.insertAdjacentHTML('beforeend','<div id="graph-tip" role="tooltip" hidden></div>');
   const tip=$('#graph-tip');
@@ -232,7 +239,18 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
   }
   window.addEventListener('scroll',()=>{tip.hidden=true;},true);
   for(const id of ['#report','#history','#week','#relation']) {
-    $(id).onclick=e=>{const el=e.target.closest('[data-date]'); if(el) open(el.dataset.date);};
+    $(id).onclick=e=>{
+      const choice=e.target.closest('[data-weight-view]');
+      if(choice) {
+        weightView=choice.dataset.weightView;
+        for(const chart of document.querySelectorAll('.weight-chart')) {
+          chart.dataset.view=weightView;
+          for(const btn of chart.querySelectorAll('[data-weight-view]'))
+            btn.setAttribute('aria-pressed', String(btn.dataset.weightView===weightView));
+        }
+        return;
+      }
+      const el=e.target.closest('[data-date]'); if(el) open(el.dataset.date);};
   }
   async function history() {
     const id=state.user?.id, api=state.api;
