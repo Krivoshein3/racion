@@ -92,6 +92,34 @@ class DiaryTests(unittest.TestCase):
         with connect(self.path) as db:
             self.assertGreater(db.execute("SELECT calories FROM products WHERE id=?",(pid,)).fetchone()[0],0)
 
+    def test_notes_are_private_and_independent_of_food(self):
+        self.profile()
+        c = self.client
+        url = '/api/notes/2026-12-01'
+        trends = '/api/trends?start=2026-12-01&end=2026-12-31'
+        note = dict(text="Сегодня всё хорошо 🌿", tags=["well", "happy"])
+        self.assertEqual(c.put(url,json=note).json(),note)
+        self.assertEqual(c.get(trends).json()["days"],[])
+        self.assertEqual(c.get(trends).json()["noted"],["2026-12-01"])
+        self.assertNotIn(note['text'],c.get(trends).text)
+        self.food()
+        self.close_day()
+        self.assertEqual(c.put(url,json={"tags":["sad","sad"]}).json()["tags"],["sad"])
+        self.assertTrue(self.day()["complete"])
+        self.assertEqual(c.put(url,json={"tags":["bad"]}).status_code,422)
+        self.assertEqual(c.put(url,json={"text":"а"*4001}).status_code,422)
+        self.assertEqual(c.put(url,json=note).json(),note)
+        self.assertEqual(c.get('/api/notes/2026-12-02').json()["text"],"")
+        auth=c.headers["Authorization"]
+        authorize(c,self.path,"another")
+        self.assertEqual(c.get(url).json(),{"text":"","tags":[]})
+        self.assertEqual(c.get(trends).json()["noted"],[])
+        c.put(url,json={})
+        c.headers["Authorization"]=auth
+        self.assertEqual(c.get(url).json(),note)
+        c.put(url,json={})
+        self.assertEqual(c.get(trends).json()["noted"],[])
+
     def test_sport_estimate(self):
         self.profile()
         res=self.activity(kind='workout',calculation='sport',name='Бег трусцой',minutes=30,calories=None)

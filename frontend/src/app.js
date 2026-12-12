@@ -300,6 +300,7 @@ function renderDay(day) {
 
 async function loadDay() {
   const request = ++state.dayRequest;
+  plus?.clearNote();
   state.day = null;
   $('#meals').innerHTML = '<p class="muted">Загружаем дневник…</p>';
   for (const id of ['add-entry', 'add-activity', 'complete-day']) $('#' + id).disabled = true;
@@ -468,15 +469,16 @@ async function loadStatistics() {
   if (request !== state.statsRequest) return;
   plus?.month(data.month);
   const days = new Map(data.days.map(day => [Number(day.date.slice(-2)), day]));
-  const max = Math.max(1000, ...data.days.flatMap(day => [day.adjusted_target, day.totals.calories])) * 1.15;
+  const max = Math.ceil(Math.max(1000, ...data.days.flatMap(day => [day.adjusted_target, day.totals.calories])) / 400) * 400;
+  const scale = [0,1,2,3,4].map(i=>`<span style="top:${i*25}%">${number(max*(4-i)/4)}</span>`).join('');
   const cards = `<div class="stats-grid"><article class="stat-card"><small>Заполнено дней</small><strong>${data.complete_days} <small>/ ${data.calendar_days}</small></strong><p>Баланс только по полным дням</p></article><article class="stat-card"><small>Средняя калорийность</small><strong>${data.average.calories === null ? '—' : number(data.average.calories)}</strong><p>ккал за заполненный день</p></article><article class="stat-card"><small>${data.balance === null || data.balance >= 0 ? 'Расчётный дефицит' : 'Расчётный избыток'}</small><strong>${data.balance === null ? '—' : number(Math.abs(data.balance))}</strong><p>ккал · учтена доп. активность</p></article><article class="stat-card"><small>Активность</small><strong>${data.activity_calories === null ? '—' : number(data.activity_calories)}</strong><p>ккал за заполненные дни</p></article></div>`;
   const columns = Array.from({ length: data.calendar_days }, (_, index) => {
     const day = days.get(index + 1);
     const value = day?.totals.calories ?? 0;
     const title = `${index + 1}: ${day ? `${number(value)} ккал, цель с активностью ${number(day.adjusted_target)}, ${day.complete ? 'заполнен' : 'не завершён'}` : 'нет данных'}`;
-    return `<div data-day="${data.month}-${String(index+1).padStart(2,'0')}" class="chart-column ${day ? (day.complete ? '' : 'incomplete') : 'no-data'}" title="${esc(title)}"><div class="chart-bar" style="height:${Math.max(1, value / max * 100)}%"></div>${day ? `<div class="chart-target" style="bottom:${day.adjusted_target / max * 100}%"></div>` : ''}<span class="chart-label">${index + 1}</span></div>`;
+    return `<div data-day="${data.month}-${String(index+1).padStart(2,'0')}" class="chart-column ${day ? (day.complete ? '' : 'incomplete') : 'no-data'}" data-info="${esc(title)}" aria-label="${esc(title)}"><div class="chart-bar" style="height:${Math.max(1, value / max * 100)}%"></div>${day ? `<div class="chart-target" style="bottom:${day.adjusted_target / max * 100}%"></div>` : ''}<span class="chart-label">${index + 1}</span></div>`;
   }).join('');
-  $('#statistics-content').innerHTML = cards + `<article class="panel"><div class="chart-header"><h2>Калории по дням</h2><div class="legend"><span><i></i>День заполнен</span><span><i class="partial"></i>Не завершён</span><span><i class="target"></i>Цель с активностью</span></div></div><div class="chart-scroll"><div class="chart" role="img" aria-label="Калории за месяц. Точные значения в истории ниже.">${columns}</div></div><p class="chart-values">${data.complete_days ? `Средние БЖУ: Б ${number(data.average.protein)} г · Ж ${number(data.average.fat)} г · У ${number(data.average.carbs)} г` : 'Подтверди заполнение хотя бы одного дня, чтобы увидеть средние значения.'}</p></article>
+  $('#statistics-content').innerHTML = cards + `<article class="panel"><div class="chart-header"><h2>Калории по дням</h2><div class="legend"><span><i></i>День заполнен</span><span><i class="partial"></i>Не завершён</span><span><i class="target"></i>Цель с активностью</span></div></div><div class="bar-plot"><div class="bar-axis">${scale}</div><div class="chart-scroll"><div class="chart" role="img" aria-label="Калории за месяц. Точные значения в истории ниже.">${columns}</div></div></div><p class="chart-values">${data.complete_days ? `Средние БЖУ: Б ${number(data.average.protein)} г · Ж ${number(data.average.fat)} г · У ${number(data.average.carbs)} г` : 'Подтверди заполнение хотя бы одного дня, чтобы увидеть средние значения.'}</p></article>
     <article class="panel month-list"><h2>Энергетический эквивалент</h2><p class="muted">${data.fat_equivalent_kg === null ? 'Пока нет полностью заполненных дней.' : `${data.balance >= 0 ? 'Дефицит' : 'Избыток'} по ${data.complete_days} заполненным дням соответствует примерно ${number(Math.abs(data.fat_equivalent_kg))} кг жировой ткани по условной модели 7700 ккал/кг.`}</p><p class="form-note">Это энергетический эквивалент, а не измеренная потеря или прибавка жира. Расход энергии приблизителен. Незавершённые дни исключены.</p></article>
     <article class="panel month-list"><h2>История дней</h2>${data.days.length ? data.days.map(day => `<button class="day-row" data-day="${day.date}"><span>${esc(day.date)} <small>· ${day.complete ? 'заполнен' : 'заполняется'}</small></span><span>${number(day.totals.calories)} / ${number(day.adjusted_target)} ккал <small>· активность ${number(day.activity_calories)}</small> ↗</span></button>`).join('') : '<p class="stats-empty">В этом месяце ещё нет записей.</p>'}</article>`;
 }

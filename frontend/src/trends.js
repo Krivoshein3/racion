@@ -23,50 +23,199 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     <button id="apply">Показать</button><button id="csv">CSV ↓</button><button id="excel">Excel ↓</button></div>
     <div id="report"></div></article><h2 id="monthCaption"></h2>`);
   const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
-  function cell(date,d,active=false,label='') {
+  function cell(date,d,active=false,label='',noted=false) {
     const net=d?d.food-d.burned:0;
     const percent=d?Math.min(100,Math.max(0,100*net/d.target)):0;
     const color=!d?'transparent':!d.complete?'#aa91bb':net>d.target?'#ff859e':'#64e1c4';
-    const title=date+(d?` · ${number(net)} из ${number(d.target)} ккал · ${d.complete?'заполнен':'не завершён'}`:' · без записей');
-    return `<button data-date="${date}" aria-label="${title}" title="${title}" class="${active?'chosen':''}">${label}<b style="--pct:${percent}%;--tone:${color}"><span>${+date.slice(-2)}</span></b></button>`;
+    const title=date+(noted?' · Есть заметка':'')+(d?` · ${number(net)} из ${number(d.target)} ккал · ${d.complete?'заполнен':'не завершён'}`:' · без записей');
+    return `<button data-date="${date}" aria-label="${title}" title="${title}" data-noted="${!!noted}" class="${active?'chosen':''}">${label}<b style="--pct:${percent}%;--tone:${color}"><span>${+date.slice(-2)}</span></b></button>`;
   }
-  async function week(day) {
+  const groups = {
+    'Настроение': {happy:'😊 Радость',calm:'😌 Спокойствие',sad:'😔 Грусть',anxious:'😟 Тревога',angry:'😠 Злость',inspired:'🤩 Вдохновение'},
+    'Самочувствие': {well:'💪 Много сил',tired:'🥱 Усталость',head:'🤕 Болит голова',stomach:'🤢 Дискомфорт в животе',cold:'🤧 Простуда',pain:'🩹 Боль'},
+    'Сон и события': {rested:'😴 Хороший сон',insomnia:'🌙 Недосып',stress:'⚡ Стресс',walk:'🌿 Прогулка',sport:'🏃 Тренировка',friends:'🤝 Встреча с близкими'}
+  };
+  const labels=Object.assign({},...Object.values(groups));
+  const drafts=new Map();
+  let noteRequest=0, noteDate='', epoch=0;
+  $('.day-footer').insertAdjacentHTML('beforebegin',`<article class="panel extra journal">
+    <div class="journal-head"><h2>Заметка дня</h2><span id="note-date"></span></div>
+    <div id="note-saved"></div>
+    <button class="secondary" id="note-edit" hidden>＋ Добавить заметку</button>
+    <div id="note-editor" hidden>
+      ${Object.entries(groups).map(([name,items])=>`<fieldset><legend>${name}</legend>${Object.entries(items).map(([id,label])=>`<button type="button" aria-pressed="false" data-tag="${id}">${label}</button>`).join('')}</fieldset>`).join('')}
+      <label>Как прошёл день?<textarea maxlength="4000" rows="4" id="note-text" placeholder="Напиши пару слов или просто выбери отметки выше"></textarea></label>
+      <div class="tools"><button id="note-save">Сохранить заметку</button><button id="note-cancel">Отменить</button><span id="note-count"></span></div>
+    </div>
+    <button id="note-delete" class="logout-button" hidden>Удалить заметку</button>
+    <p id="note-error" role="status" class="error-text"></p></article>`);
+  const tagButtons=()=>[...document.querySelectorAll('[data-tag]')];
+  const noteText=$('#note-text');
+  function draft() {
+    if(!noteDate) return;
+    const tags=tagButtons().filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.tag);
+    drafts.set(noteDate,{text:noteText.value,tags});
+    $('#note-count').textContent=noteText.value.length+' / 4000 · черновик';
+  }
+  noteText.oninput=draft;
+  $('#note-editor').onclick=e=>{
+    const button=e.target.closest('[data-tag]');
+    if (!button) return;
+    button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));
+    draft();
+  };
+  function present(note,editing=false) {
+    const exists=note.text||note.tags.length;
+    $('#note-saved').hidden=editing;
+    $('#note-saved').textContent=[note.tags.map(t=>labels[t]).join('   '),note.text].filter(Boolean).join('\n');
+    $('#note-editor').hidden=!editing;
+    $('#note-edit').hidden=editing;
+    $('#note-delete').hidden=editing||!exists;
+    $('#note-edit').textContent=exists?'Изменить заметку':'＋ Добавить заметку';
+    $('#note-edit').onclick=()=>present(note,true);
+    $('#note-cancel').onclick=()=>{drafts.delete(noteDate);present(note);};
+    const value=drafts.get(noteDate)||note;
+    noteText.value=value.text;
+    $('#note-count').textContent=value.text.length+' / 4000'+(drafts.has(noteDate)?' · черновик':'');
+    for(const b of tagButtons()) b.setAttribute('aria-pressed',String(value.tags.includes(b.dataset.tag)));
+  }
+  function clearNote() {
+    ++noteRequest;
+    noteDate='';
+    for(const id of ['#note-edit','#note-delete','#note-editor']) $(id).hidden=true;
+    for(const id of ['#note-saved','#note-error','#note-date']) $(id).textContent='';
+    noteText.value='';
+    for(const b of tagButtons()) b.setAttribute('aria-pressed','false');
+  }
+  async function loadNote(date) {
+    clearNote();
+    const request=noteRequest;
+    noteDate=date;
+    $('#note-date').textContent=new Date(date+'T12:00:00').toLocaleDateString('ru-RU',{day:'numeric',month:'long',year:'numeric'});
+    try {
+      const note=await state.api('/api/notes/'+date);
+      if(request===noteRequest) present(note,drafts.has(date));
+    } catch(error) {
+      if(request===noteRequest) $('#note-error').textContent=error.message;
+    }
+  }
+  async function saveNote(remove) {
+    const date=noteDate, generation=epoch;
+    if(!date||date!==state.day?.date) return;
+    if(remove && !confirm('Удалить заметку за выбранный день?')) return;
+    if(!remove) draft();
+    const body=remove?{text:'',tags:[]}:drafts.get(date);
+    if(!remove&&!body.text.trim()&&!body.tags.length) throw Error('Выбери отметку или напиши текст. Для удаления нажми «Отменить», затем «Удалить заметку».');
+    const saved=await state.api('/api/notes/'+date,'PUT',body);
+    if(epoch!==generation) return;
+    if(remove||drafts.get(date)===body) drafts.delete(date);
+    if(noteDate===date&&state.day?.date===date) {
+      ++noteRequest;
+      present(saved,drafts.has(date));
+    }
+    if(state.day) week(state.day,false);
+  }
+  for(const id of ['#note-save','#note-delete']) $(id).onclick=e=>busy(e.currentTarget,()=>saveNote(id==='#note-delete'),$('#note-error'));
+  window.addEventListener('beforeunload',event=>{
+    if(drafts.size){event.preventDefault();event.returnValue=true;}
+  });
+
+  async function week(day,read=true) {
     const request=++weekSeq;
+    if(read) loadNote(day.date);
     const a=shift(day.date,-3);
     $('#origin').value=shift(day.date,-1);
+    const track=$('#week');
     try {
       const r=await get(a,shift(a,6));
-      if (request!==weekSeq) return;
-      $('#week').innerHTML=Array.from({length:7},(_,i)=>{
+      if(request!==weekSeq || state.day?.date!==day.date) return;
+      const old=[...track.children].slice(0,7);
+      const focus=track.contains(document.activeElement);
+      const oldCenter=old[3]?.dataset.date;
+      const delta=oldCenter?(Date.parse(day.date)-Date.parse(oldCenter))/86400000:0;
+      const positions=new Map(old.map(el=>[el.dataset.date,el.getBoundingClientRect().left]));
+      track.innerHTML=Array.from({length:7},(_,i)=>{
         const date=shift(a,i);
-        return cell(date,r.days.find(d=>d.date===date),i===3,weekdays[(new Date(date).getUTCDay()+6)%7]);
+        return cell(date,r.days.find(d=>d.date===date),i===3,weekdays[(new Date(date).getUTCDay()+6)%7],r.noted?.includes(date));
       }).join('');
-    } catch { if(request===weekSeq) $('#week').innerHTML=''; }
+      if(focus) track.children[3].focus({preventScroll:true});
+      if(!delta||matchMedia('(prefers-reduced-motion: reduce)').matches||!track.animate) return;
+      const step=track.children[1].offsetLeft-track.children[0].offsetLeft;
+      const distance=Math.sign(delta)*Math.min(7,Math.abs(delta))*step;
+      const timing={duration:380,easing:'cubic-bezier(.22,.75,.22,1)'};
+      for(const b of track.children) {
+        const start=(positions.get(b.dataset.date)??(b.getBoundingClientRect().left+distance))-b.getBoundingClientRect().left;
+        b.animate([{transform:`translateX(${start}px)`},{transform:'translateX(0)'}],timing);
+      }
+      const dates=new Set([...track.children].map(b=>b.dataset.date));
+      const left=track.getBoundingClientRect().left;
+      for(const b of old) {
+        if(dates.has(b.dataset.date)) continue;
+        const ghost=b.cloneNode(true);
+        ghost.inert=true;
+        ghost.className='leaving';
+        ghost.style.left=(positions.get(b.dataset.date)-left)+'px';
+        ghost.style.width=track.children[0].getBoundingClientRect().width+'px';
+        track.append(ghost);
+        ghost.animate([{transform:'translateX(0)'},{transform:`translateX(${-distance}px)`}],timing).onfinish=()=>ghost.remove();
+      }
+    } catch { if(request===weekSeq) track.innerHTML=''; }
   }
   function chart(values,keys,goal=null,kg=false) {
-    if (!values.length) return '<p class="form-note">Нет данных за период</p>';
+    if(!values.length) return '<p class="form-note">Нет данных за период</p>';
     const colors=['#c8acff','#62e3cd','#ffa995'];
-    const all=values.flatMap(v=>Object.keys(keys).map(k=>v[k]));
-    if (goal) all.push(goal);
-    const min=kg?Math.min(...all)-1:0;
-    const max=Math.max(...all)+1;
-    const y=n=>126-(n-min)/(max-min)*110;
-    const first=Date.parse(values[0].date);
-    const x=v=>14+570*(Date.parse(v.date)-first)/(Date.parse(values.at(-1).date)-first||1);
-    const labels=Object.entries(keys);
-    return `<div class="tools">${labels.map(([,label],i)=>`<span style="color:${colors[i]}">● ${label}</span>`).join('')}${goal?' · Цель '+goal+' кг':''}</div>
-    <svg class="trend" viewBox="0 0 600 140" preserveAspectRatio="none">
-    ${[16,71,126].map(n=>`<path stroke="#ffffff20" d="M0 ${n}h600"/>`).join('')}
-    ${goal?`<path stroke="#64e1c4" stroke-dasharray="6 4" d="M0 ${y(goal)}h600"/>`:''}
-    ${labels.map(([k],i)=>`<polyline stroke="${colors[i]}" stroke-width="2.5" fill="none" points="${values.map(v=>x(v)+','+y(v[k])).join(' ')}"/>`).join('')}
-    ${values.map(v=>`<g data-date="${v.date}" data-info="${v.date} · ${labels.map(([k,l])=>l+' '+number(v[k],1)).join(' · ')}">
-    ${labels.map(([k],i)=>`<circle cx="${x(v)}" cy="${y(v[k])}" r="${values.length>70?1.7:4}" fill="${colors[i]}"/>`).join('')}
-    <rect x="${x(v)-Math.min(9,280/values.length)}" y="0" height="140" width="${Math.min(18,560/values.length)}" fill="transparent"/></g>`).join('')}</svg>
-    <p class="form-note">${values[0].date} → ${values.at(-1).date} · ${labels.map(([k,l])=>l+' '+number(values.at(-1)[k],1)).join(' · ')}</p>`;
+    const series=Object.entries(keys);
+    const all=values.flatMap(v=>series.map(([k])=>v[k]));
+    if(goal) all.push(goal);
+    const rawMin=kg?Math.min(...all)-.2:0;
+    const rawMax=Math.max(...all)+(kg ? .2:0);
+    const rough=Math.max((rawMax-rawMin)/4,kg ? .1:1);
+    const power=10**Math.floor(Math.log10(rough));
+    const step=[1,2,2.5,5,10].find(n=>n*power>=rough)*power;
+    const min=Math.floor(rawMin/step)*step;
+    const max=Math.max(min+step,Math.ceil(rawMax/step)*step);
+    const ticks=Array.from({length:Math.round((max-min)/step)+1},(_,i)=>max-i*step);
+    const y=n=>100*(max-n)/(max-min);
+    const first=Date.parse(values[0].date), span=Date.parse(values.at(-1).date)-first;
+    const x=v=>span?100*(Date.parse(v.date)-first)/span:50;
+    const dateLabel=v=>v.date.slice(5).split('-').reverse().join('.');
+    const describe=v=>[v.date.split('-').reverse().join('.'),...series.map(([key,label])=>{
+      const [name,unit]=label.split(', ');
+      return name+' · '+number(v[key])+' '+unit;
+    })].join('\n');
+    return `<div class="tools">${series.map(([,label],i)=>`<span style="color:${colors[i]}">● ${label}</span>`).join('')}${goal?' · Цель '+goal+' кг':''}</div>
+    <div class="plot">
+      ${ticks.map(t=>`<div class="level" style="top:${y(t)}%"><span>${Number(t.toFixed(2)).toLocaleString('ru-RU')}</span></div>`).join('')}
+      <svg class="trend" viewBox="0 0 600 180" preserveAspectRatio="none">
+      ${goal?`<path stroke="#64e1c4" stroke-dasharray="6 4" d="M0 ${1.8*y(goal)}h600"/>`:''}
+      ${series.map(([key],i)=>`<polyline vector-effect="non-scaling-stroke" stroke="${colors[i]}" stroke-width="2.5" fill="none" points="${values.map(v=>x(v)*6+','+y(v[key])*1.8).join(' ')}"/>`).join('')}</svg>
+      ${values.map(v=>`<button class="point" data-date="${v.date}" data-info="${describe(v)}" aria-label="${describe(v)}" style="left:${x(v)}%;width:${Math.min(8,94/values.length)}%">
+        ${series.map(([k],i)=>`<i style="top:${y(v[k])}%;background:${colors[i]};--size:${values.length>70?4:9}px"></i>`).join('')}
+      </button>`).join('')}
+      ${[...new Set([0,Math.floor(values.length/2),values.length-1])].filter(i=>!i||i===values.length-1||(x(values[i])>20&&x(values[i])<80)).map(i=>`<small style="left:${x(values[i])}%">${dateLabel(values[i])}</small>`).join('')}
+    </div>`;
   }
+  document.body.insertAdjacentHTML('beforeend','<div id="graph-tip" role="tooltip" hidden></div>');
+  const tip=$('#graph-tip');
+  function showTip(e) {
+    const point=e.target.closest('[data-info]');
+    if(!point) {tip.hidden=true;return;}
+    tip.textContent=point.dataset.info;
+    tip.hidden=false;
+    const rect=point.getBoundingClientRect();
+    const cx=e.clientX||rect.left+rect.width/2, cy=e.clientY||rect.top+rect.height/2;
+    tip.style.left=Math.max(6,cx+tip.offsetWidth+20>innerWidth?cx-tip.offsetWidth-12:cx+12)+'px';
+    tip.style.top=Math.max(6,Math.min(innerHeight-tip.offsetHeight-6,cy-tip.offsetHeight/2))+'px';
+  }
+  for(const id of ['#report','#history','#statistics-content']) {
+    $(id).onpointermove=showTip;
+    $(id).onfocusin=showTip;
+    $(id).onpointerleave=$(id).onfocusout=()=>{tip.hidden=true;};
+    $(id).addEventListener('click',()=>{tip.hidden=true;});
+  }
+  window.addEventListener('scroll',()=>{tip.hidden=true;},true);
   for(const id of ['#report','#history','#week']) {
     $(id).onclick=e=>{const el=e.target.closest('[data-date]'); if(el) open(el.dataset.date);};
-    $(id).onpointerover=e=>{const g=e.target.closest('[data-info]'); if(g) g.closest('svg').nextElementSibling.textContent=g.dataset.info;};
   }
   async function history() {
     const id=state.user?.id, api=state.api;
@@ -83,6 +232,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     notify('Замер сохранён');
   });
   async function report(a,b,compare) {
+    tip.hidden=true;
     const id=++seq;
     current=null;
     $('#from').value=a;
@@ -106,6 +256,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     } catch(e) { if(id===seq) $('#report').textContent=e.message; }
   }
   function month(value) {
+    tip.hidden=true;
     const a=value+'-01';
     const end=first=>shift(shift(first,32).slice(0,7)+'-01',-1);
     previous=[a,end(a),[shift(a,-1).slice(0,7)+'-01',shift(a,-1)]];
@@ -113,7 +264,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     $('#monthCaption').textContent='Итоги месяца · '+value;
     get(a,end(a)).then(r=>{
       if(previous?.[0]!==a) return;
-      $('#monthCaption').innerHTML=`Итоги месяца · ${value}<div class="calendar">${weekdays.map(x=>'<small>'+x+'</small>').join('')}${'<i></i>'.repeat((new Date(a).getUTCDay()+6)%7)}${Array.from({length:+end(a).slice(-2)},(_,i)=>cell(shift(a,i),r.days.find(d=>d.date===shift(a,i)))).join('')}</div><p class="form-note">Бирюзовый — день заполнен · розовый — выше цели · серый — не завершён</p>`;
+      $('#monthCaption').innerHTML=`Итоги месяца · ${value}<div class="calendar">${weekdays.map(x=>'<small>'+x+'</small>').join('')}${'<i></i>'.repeat((new Date(a).getUTCDay()+6)%7)}${Array.from({length:+end(a).slice(-2)},(_,i)=>cell(shift(a,i),r.days.find(d=>d.date===shift(a,i)),false,"",r.noted?.includes(shift(a,i)))).join('')}</div><p class="form-note">Бирюзовый — день заполнен · розовый — выше цели · серый — не завершён</p>`;
     }).catch(()=>{});
   }
   $('#monthCaption').onclick=e=>{ const el=e.target.closest('[data-date]'); if(el) open(el.dataset.date); };
@@ -159,11 +310,12 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     refresh().catch(()=>{});
   }
   function reset() {
+    ++epoch; drafts.clear(); clearNote(); tip.hidden=true;
     ++seq; ++weekSeq; clearTimeout(timer);
     current=previous=null;
     for(const id of ['#monitor','#history','#week','#report','#monthCaption']) $(id).innerHTML='';
     $('#monitor').hidden=true;
     $('#kg').value=$('#goalKg').value='';
   }
-  return {week,month,account,reset};
+  return {week,month,account,reset,clearNote};
 }

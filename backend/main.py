@@ -226,6 +226,13 @@ class EntryOut(NutrientsOut):
     grams: float | None
 
 
+class DayNote(StrictModel):
+    text: str = Field(default="", max_length=4000)
+    tags: list[Literal["happy","calm","sad","anxious","angry","inspired","well","tired","head",
+                       "stomach","cold","pain","rested","insomnia","stress","walk","sport","friends"]] = Field(
+        default_factory=list, max_length=18)
+
+
 class DayOut(BaseModel):
     date: date
     maintenance: float = Field(description="Снимок нормы поддержания без дополнительной активности")
@@ -533,7 +540,9 @@ def create_app(db_path=None, seed_path=None):
                 WHERE d.user_id=? AND d.date BETWEEN ? AND ? GROUP BY d.date ORDER BY d.date""",args)]
             weights = [dict(r) for r in db.execute("SELECT date,kg FROM weights WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date",args)]
             goal=db.execute("SELECT kg FROM goals WHERE user_id=?",(user_id,)).fetchone()
-            return dict(days=days,weights=weights,goal=goal[0] if goal else None)
+            noted = [row[0] for row in db.execute(
+                "SELECT date FROM day_notes WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date", args)]
+            return dict(days=days,weights=weights,noted=noted,goal=goal[0] if goal else None)
 
     @app.get("/api/excel",tags=["Статистика"])
     def export_excel(start:date,end:date,user_id:int=Depends(current_user)):
@@ -558,6 +567,27 @@ def create_app(db_path=None, seed_path=None):
                 VALUES (:name,:search,:calories,:protein,:fat,:carbs,'Пользователь',:owner_id)""",
                 dict(values, search=normalized(body.name), owner_id=user_id))
             return dict(values, id=cursor.lastrowid, source="Пользователь", source_id=None)
+
+    @app.get("/api/notes/{day}", tags=["Заметки"], response_model=DayNote)
+    def read_note(day: date, user_id: int = Depends(current_user)):
+        with connect(database) as db:
+            row = db.execute("SELECT body FROM day_notes WHERE user_id=? AND date=?",
+                             (user_id, day.isoformat())).fetchone()
+            return json.loads(row[0]) if row else DayNote()
+
+    @app.put("/api/notes/{day}", tags=["Заметки"], response_model=DayNote)
+    def save_note(day: date, body: DayNote, user_id: int = Depends(current_user)):
+        """Пустая заметка удаляет запись. Итоги питания и отметка полного дня сохраняются."""
+        key = (user_id, day.isoformat())
+        body.tags = list(dict.fromkeys(body.tags))
+        body.text = body.text.strip()
+        with connect(database) as db:
+            if body.text or body.tags:
+                db.execute("INSERT OR REPLACE INTO day_notes(user_id,date,body) VALUES(?,?,?)",
+                           (*key, body.model_dump_json()))
+            else:
+                db.execute("DELETE FROM day_notes WHERE user_id=? AND date=?", key)
+        return body
 
     @app.get("/api/days/{day}", tags=["Дневник"], response_model=DayOut)
     def read_day(day: date, user_id: int = Depends(current_user)):

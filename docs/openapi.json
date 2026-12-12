@@ -814,6 +814,111 @@
         ]
       }
     },
+    "/api/notes/{day}": {
+      "get": {
+        "tags": [
+          "Заметки"
+        ],
+        "summary": "Read Note",
+        "operationId": "read_note_api_notes__day__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayNote"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Заметки"
+        ],
+        "summary": "Save Note",
+        "description": "Пустая заметка удаляет запись. Итоги питания и отметка полного дня сохраняются.",
+        "operationId": "save_note_api_notes__day__put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "day",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Day"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DayNote"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DayNote"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/days/{day}": {
       "get": {
         "tags": [
@@ -1713,6 +1818,47 @@
           "activity_calories"
         ],
         "title": "AverageOut"
+      },
+      "DayNote": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 4000,
+            "title": "Text",
+            "default": ""
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "happy",
+                "calm",
+                "sad",
+                "anxious",
+                "angry",
+                "inspired",
+                "well",
+                "tired",
+                "head",
+                "stomach",
+                "cold",
+                "pain",
+                "rested",
+                "insomnia",
+                "stress",
+                "walk",
+                "sport",
+                "friends"
+              ]
+            },
+            "type": "array",
+            "maxItems": 18,
+            "title": "Tags"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "DayNote"
       },
       "DayOut": {
         "properties": {

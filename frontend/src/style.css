@@ -406,3 +406,42 @@ dialog::backdrop { background: #130a20aa; backdrop-filter: blur(7px); }
  .calendar b {width:29px;height:29px}
  .calendar b span {width:23px;line-height:23px}
 }
+
+#week {overflow:hidden;position:relative;padding:3px 0}
+#week .leaving {position:absolute;top:3px;pointer-events:none}
+#week button:focus-visible {outline-offset:-2px}
+.calendar button {position:relative}
+.calendar button[data-noted=true]::after {content:"✎";position:absolute;right:4%;top:1px;color:#ffe0a6;font-size:13px}
+.journal-head {display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#note-date,#note-count {font-size:12px;color:#d4c3e3}
+#note-saved {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;color:#efe2ff;margin-bottom:12px}
+#note-saved:empty,#note-error:empty {display:none}
+.journal fieldset {border:0;padding:0;min-width:0;margin:16px 0}
+.journal legend {padding:0;font-size:13px;color:#dfc7ff;margin-bottom:8px}
+.journal [data-tag] {background:#24183280;border:1px solid #ffffff20;border-radius:20px;padding:8px 12px;color:#ebe0f5;font-size:13px;margin:0 6px 6px 0}
+.journal [data-tag]:hover {border-color:#b996ec}
+.journal [aria-pressed=true] {border-color:#d6b3ff;background:#65428d;color:white}
+.journal textarea {font:inherit;font-size:15px;line-height:1.5;resize:vertical;min-height:90px;color:white;background:#281a36;border:1px solid #c8a9ff50;border-radius:14px;padding:12px;width:100%;margin-top:8px}
+#note-save {background:#d4b7ff;color:#2d153d;font-weight:650}
+#note-delete {color:#ffb1c6;margin-left:12px}
+.plot {position:relative;height:180px;margin:26px 26px 48px 56px}
+.plot .trend {height:100%;width:100%;overflow:visible}
+.level {position:absolute;left:0;right:0;border-top:1px solid #ffffff1f;pointer-events:none}
+.level span,.bar-axis span,.plot small {position:absolute;color:#d3c4e6;white-space:nowrap;font-size:11px;font-variant-numeric:tabular-nums}
+.level span,.bar-axis span {right:calc(100% + 10px);transform:translateY(-55%)}
+.plot small {bottom:-26px;transform:translateX(-50%)}
+.point {position:absolute;top:0;height:100%;transform:translateX(-50%);padding:0;background:transparent;overflow:visible}
+.point i {position:absolute;width:var(--size);height:var(--size);border-radius:50%;left:50%;transform:translate(-50%,-50%);pointer-events:none}
+.point:is(:hover,:focus-visible) {background:#ffffff09;z-index:2}
+.point:is(:hover,:focus-visible) i {outline:2px solid white;box-shadow:0 0 12px #ccb2ff}
+#graph-tip {position:fixed;z-index:1000;pointer-events:none;background:#1f112ef7;border:1px solid #bf9ee480;border-radius:13px;padding:10px 14px;white-space:pre-line;font-size:13px;color:#fff;line-height:1.7;box-shadow:0 8px 26px #10071e75;max-width:min(220px,85vw)}
+#graph-tip::first-line {font-weight:700;color:#d9bdff}
+.bar-plot {position:relative;margin-left:50px}
+.bar-axis {position:absolute;left:0;top:20px;height:205px}
+.bar-axis span {right:10px}
+.chart {background:linear-gradient(to bottom,#ffffff18 1px,transparent 1px) 0 0/100% 25%}
+@media(max-width:620px){
+  .plot {margin-left:40px;margin-right:18px}
+  .calendar button[data-noted=true]::after {right:0;font-size:10px}
+  .journal [data-tag] {font-size:12px;padding:7px 9px}
+}

@@ -6,6 +6,9 @@ from pathlib import Path
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS barcodes(user_id INTEGER,code TEXT,pid INTEGER,PRIMARY KEY(user_id,code));
+CREATE TABLE IF NOT EXISTS day_notes(
+ user_id INTEGER NOT NULL REFERENCES users(id), date TEXT NOT NULL, body TEXT NOT NULL,
+ PRIMARY KEY(user_id,date));
 CREATE TABLE IF NOT EXISTS favorites(user_id INTEGER,product_id INTEGER,PRIMARY KEY(user_id,product_id));
 CREATE TABLE IF NOT EXISTS recipes(product_id INTEGER PRIMARY KEY,body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS weights(user_id INTEGER,date TEXT,kg REAL,PRIMARY KEY(user_id,date));
