@@ -21,7 +21,7 @@ jobs:
       - run: coverage run --source=backend -m unittest discover -s backend/tests -v
       - run: coverage report -m
       - run: coverage html
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: coverage
           path: htmlcov/
@@ -67,7 +67,7 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/check_browser.py
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: browser-screenshots
