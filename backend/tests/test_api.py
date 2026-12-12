@@ -56,6 +56,42 @@ class DiaryTests(unittest.TestCase):
     def stats(self):
         return self.client.get("/api/statistics?month=2026-12").json()
 
+    def test_export_and_avatar(self):
+        import base64
+        import io
+        import zipfile
+        self.assertEqual(self.profile(avatar="🍒")["avatar"],"🍒")
+        self.food()
+        url="/api/excel?start=2026-12-01&end=2026-12-31"
+        res=self.client.get(url).json()
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(res["base64"]))) as export:
+            xml=export.read("xl/sheet.xml")
+            self.assertIn(b"2026-12-01",xml)
+            self.assertIn(b"<v>180",xml)
+        self.assertEqual(self.client.get("/api/excel?start=2023-01-01&end=2026-12-31").status_code,422)
+
+    def test_catalog_snapshots(self):
+        from backend.database import initialize
+        from backend.dishes import dishes
+        recipes=list(dishes())
+        self.assertEqual(len({p["source_id"] for p in recipes}),len(recipes))
+        self.assertGreaterEqual(len(recipes),361)
+        self.profile()
+        seed=self.path.parent/"products.json"
+        seed.write_text("[]",encoding="utf-8")
+        initialize(self.path,seed)
+        result=self.client.get("/api/products",params={"q":"борщ","shelf":"dish"}).json()
+        self.assertGreaterEqual(result["total"],12)
+        pid=result["items"][0]["id"]
+        self.food(product_id=pid,grams=250)
+        before=self.day()["entries"]
+        with connect(self.path) as db:
+            db.execute("UPDATE products SET calories=0 WHERE id=?",(pid,))
+        initialize(self.path,seed)
+        self.assertEqual(before,self.day()["entries"])
+        with connect(self.path) as db:
+            self.assertGreater(db.execute("SELECT calories FROM products WHERE id=?",(pid,)).fetchone()[0],0)
+
     def test_sport_estimate(self):
         self.profile()
         res=self.activity(kind='workout',calculation='sport',name='Бег трусцой',minutes=30,calories=None)

@@ -96,7 +96,10 @@ def initialize(path, seed_path):
         if Path(seed_path).name == "products.json":
             from backend.dishes import dishes
             products.extend(dishes())
-        db.executemany("""INSERT OR IGNORE INTO products
+        db.executemany("""INSERT INTO products
           (name,search,calories,protein,fat,carbs,source,source_id)
-          VALUES (:name,:search,:calories,:protein,:fat,:carbs,:source,:source_id)""",
+          VALUES (:name,:search,:calories,:protein,:fat,:carbs,:source,:source_id)
+          ON CONFLICT(source_id) DO UPDATE SET name=excluded.name,search=excluded.search,
+          calories=excluded.calories,protein=excluded.protein,fat=excluded.fat,carbs=excluded.carbs,
+          source=excluded.source WHERE products.source_id LIKE 'dish-%' AND products.owner_id IS NULL""",
           [dict(p, search=normalized(p["name"] + " " + p.get("aliases", ""))) for p in products])

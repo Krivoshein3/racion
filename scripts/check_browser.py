@@ -191,6 +191,10 @@ def run():
                     assert page.request.put(api_url+'/api/days/'+day+'/status',headers=headers,data={"complete":True}).ok
                     if i%4==0:
                         assert page.request.put(api_url+f'/api/weight/{day}?kg={80+i/10}&goal=78',headers=headers).ok
+                page.locator('[data-tab="diary"]').click()
+                page.locator('[data-tab="statistics"]').click()
+                expect(page.locator('#report svg')).to_have_count(3 if date.today().day>1 else 1)
+                expect(page.locator("#monthCaption .calendar")).to_be_visible()
                 page.locator("#seven").click()
                 expect(page.locator("#report svg")).to_have_count(3)
                 page.wait_for_timeout(650)
