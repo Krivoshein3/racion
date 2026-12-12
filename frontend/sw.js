@@ -1,5 +1,5 @@
 // Cache only same-origin static app files. API and account data stay out of Cache Storage.
-const shell = ['./','./index.html','./src/style.css','./src/app.js','./src/core.js','./src/plus.js','./src/trends.js','./src/icon.svg','./src/app.webmanifest'];
+const shell = ['./','./index.html','./src/style.css','./src/app.js','./src/core.js','./src/plus.js','./src/trends.js','./src/habits.js','./src/icon.svg','./src/app.webmanifest'];
 const urls = new Set(shell.map(path=>new URL(path,self.registration.scope).href));
 const key = 'racion-shell-v2-'+self.registration.scope;
 self.addEventListener('install',event=>event.waitUntil(caches.open(key).then(cache=>cache.addAll(shell))));

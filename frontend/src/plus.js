@@ -1,8 +1,10 @@
+import { mealTools } from './habits.js';
 import { trends } from './trends.js';
 
 export function enhance(ctx) {
   const {state, $, esc, number, localDate, busy, notify, renderSelected, loadDay, updateActivityForm} = ctx;
   const stats = trends(ctx);
+  const helpers=mealTools(ctx);
   const personal = personalization(ctx);
   const foodError = $('#food-error');
   let parts = [], sports = {}, generation = 0;
@@ -110,6 +112,7 @@ export function enhance(ctx) {
     renderSelected();
   });
   function selected(p) {
+    helpers.portion(p);
     $('#actions').hidden=!p || !!state.editing;
     $('#star').textContent=p?.favorite?'★ В избранном':'☆ В избранное';
     $('#link-code').textContent='Привязать код';
@@ -155,7 +158,7 @@ export function enhance(ctx) {
     }).catch(()=>notify('Доступен ручной расчёт тренировок'));
     stats.account(id,()=>generation);
   }
-  return {...stats,...personal,account,selected,sportForm,
+  return {...stats,...personal,...helpers,account,selected,sportForm,
     sportEdit(a){ sport.value=a?.calculation==='sport'?a.name:''; },
     sportSave(body){
       if (body.kind==='workout' && sport.value) {
@@ -171,7 +174,7 @@ export function enhance(ctx) {
       $('#shortcuts').hidden=!!entry;
     },
     shelf:()=>$('#shelf').value,
-    reset(){ personal.configureTap(false); personal.showPhoto(null); generation++; parts=[]; stats.reset(); $('#parts').innerHTML=''; }
+    reset(){ helpers.resetMeals(); personal.configureTap(false); personal.showPhoto(null); generation++; parts=[]; stats.reset(); $('#parts').innerHTML=''; }
   };
 }
 function personalization({$,state,number}) {

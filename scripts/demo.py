@@ -24,7 +24,12 @@ with connect(path) as db:
     for i in range(90):
         day=(date.today()-timedelta(days=i)).isoformat()
         ensure_day(db,day,1)
-        if i%4==0:
+        stress=1+(7*i)%10
+        note=dict(text="",tags=["calm","well"] if stress<6 else ["anxious","tired"],
+                  sleep=round(8.7-stress*.23+(i%3)*.2,1),quality=10-stress//2,
+                  stress=stress,energy=9-stress//2,hunger=3+i%7)
+        db.execute("INSERT INTO day_notes VALUES(1,?,?)",(day,json.dumps(note)))
+        if i%2==0:
             db.execute("INSERT INTO weights VALUES(1,?,?)",(day,round(78+i*.03+(i%7)*.09,1)))
         if i%3==0:
             db.execute("INSERT INTO user_activities(user_id,date,kind,name,minutes,calories) VALUES(1,?,'walk','Прогулка',45,165)",(day,))

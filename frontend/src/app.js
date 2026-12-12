@@ -323,6 +323,7 @@ async function loadDay() {
 }
 
 function setFoodMode(mode) {
+  plus?.portion(null);
   state.mode = mode;
   state.selected = null;
   state.searchRequest++;
@@ -354,8 +355,8 @@ function openFood(meal = 'breakfast', entry = null) {
   $('#food-modes').hidden = Boolean(entry);
   $('#food-date').textContent = new Date(state.day.date + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }).toUpperCase();
   $('#food-title').textContent = entry ? 'Изменить запись' : 'Добавить еду';
-  setFoodMode(entry && !entry.product_id ? 'quick' : 'search');
   $('#food-meal').value = entry?.meal || meal;
+  setFoodMode(entry && !entry.product_id ? 'quick' : 'search');
   $('#product-search').disabled = Boolean(entry);
   if (entry?.product_id) {
     state.selected = { id: entry.product_id, name: entry.name, source: 'Сохранённые значения', ...Object.fromEntries(['calories', 'protein', 'fat', 'carbs'].map(k => [k, entry[k] * 100 / entry.grams])) };
@@ -382,7 +383,7 @@ async function searchProducts(append = false) {
   const request = ++state.searchRequest;
   const offset = append ? searchItems.length : 0;
   if (!append) $('#search-results').innerHTML = '<p class="form-note">Ищем продукты…</p>';
-  const result = await state.api(`/api/products?q=${encodeURIComponent($('#product-search').value)}&shelf=${plus?.shelf() || 'all'}&limit=30&offset=${offset}`);
+  const result = await state.api(`/api/products?q=${encodeURIComponent($('#product-search').value)}&meal=${$('#food-meal').value}&shelf=${plus?.shelf() || 'all'}&limit=30&offset=${offset}`);
   if (request !== state.searchRequest || state.mode !== 'search') return;
   searchItems = append ? [...searchItems, ...result.items] : result.items;
   $('#search-results').innerHTML = searchItems.length ? searchItems.map(p => `<button type="button" class="search-result" data-product="${p.id}"><span>${esc(p.name)}<small>${esc(p.source)}</small></span><strong>${number(p.calories)} ккал</strong></button>`).join('') + (result.total > searchItems.length ? `<button type="button" class="secondary full" id="more-products">Показать ещё · ${searchItems.length} из ${result.total}</button>` : '') : '<p class="form-note">Ничего не найдено. Создай свой продукт или добавь быструю запись.</p>';
@@ -390,6 +391,7 @@ async function searchProducts(append = false) {
 
 async function saveFood() {
   const values = new FormData($('#food-form'));
+  if(state.mode==='search' && state.selected && !(+values.get('grams')>=.1 && +values.get('grams')<=10000)) throw Error('Масса должна быть от 0,1 до 10 000 г');
   if (state.mode === 'custom') {
     const body = { name: values.get('name')?.trim(), ...Object.fromEntries(['calories', 'protein', 'fat', 'carbs'].map(k => [k, Number(values.get(k))])) };
     const product = await state.api('/api/products', 'POST', body);
@@ -530,7 +532,10 @@ $('#meals').addEventListener('click', event => {
   if (!button || !state.day) return;
   if (button.dataset.meal) openFood(button.dataset.meal);
   if (button.dataset.edit) openFood(null, state.day.entries.find(entry => entry.id === Number(button.dataset.edit)));
-  if (button.dataset.delete && confirm('Удалить эту запись из дневника?')) busy(button, async () => { await state.api(`/api/entries/${button.dataset.delete}`, 'DELETE'); await loadDay(); });
+  if (button.dataset.delete) busy(button, async () => {
+    if(plus) await plus.removeEntry(button.dataset.delete);
+    else { await state.api(`/api/entries/${button.dataset.delete}`, 'DELETE'); await loadDay(); }
+  });
 });
 $('#complete-day').addEventListener('click', event => busy(event.currentTarget, async () => {
   if (!state.day) return;

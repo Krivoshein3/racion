@@ -56,6 +56,49 @@ class DiaryTests(unittest.TestCase):
     def stats(self):
         return self.client.get("/api/statistics?month=2026-12").json()
 
+    def test_metrics_and_complete_day(self):
+        self.profile()
+        c=self.client
+        url='/api/notes/2026-12-01'
+        c.put(url,json={'sleep':0,'stress':1,'quality':5,'energy':6,'hunger':9})
+        self.assertEqual(c.get(url).json()['sleep'],0)
+        for k,v in [('sleep',25),('stress',0),('energy',11),('quality',-1),('hunger',3.3)]:
+            self.assertEqual(c.put(url,json={k:v}).status_code,422)
+        self.food(meal='snack')
+        self.food(meal='dinner')
+        self.close_day()
+        result=c.get('/api/trends?start=2026-12-01&end=2026-12-01').json()
+        self.assertEqual(result['days'][0]['snacks'],1)
+        self.assertEqual(result['days'][0]['dinner'],180)
+        self.assertEqual(result['notes']['2026-12-01']['hunger'],9)
+        self.assertNotIn('text',result['notes']['2026-12-01'])
+
+    def test_meal_templates_undo_portions_and_order(self):
+        self.profile()
+        c=self.client
+        id1=self.food().json()['id']
+        c.post('/api/products',json=dict(name='Каша',protein=2,fat=0,carbs=13,calories=60))
+        c.put('/api/portions/1',json={'unit':'стакан','grams':210})
+        self.assertEqual(c.get('/api/products?meal=breakfast').json()['items'][0]['unit_grams'],210)
+        self.assertEqual(c.get('/api/products?meal=dinner').json()['items'][0]['name'],'Каша')
+        tid=c.post('/api/templates',json=dict(day='2026-12-01',name='Утро',meal='breakfast')).json()['id']
+        key=c.post(f'/api/entries/{id1}/remove').json()['undo']
+        self.assertEqual(len(self.day()['entries']),0)
+        auth=c.headers['Authorization']
+        authorize(c,self.path,'second')
+        self.assertEqual(c.get('/api/templates').json(),[])
+        apply=f'/api/templates/{tid}?day=2026-12-03&meal=lunch'
+        self.assertEqual(c.post(apply).status_code,404)
+        self.assertEqual(c.post(f'/api/undo/{key}').status_code,404)
+        self.assertIsNone(c.get('/api/products').json()['items'][0]['unit_grams'])
+        c.headers['Authorization']=auth
+        self.assertEqual(c.post(f'/api/undo/{key}').status_code,200)
+        self.assertEqual(c.post(f'/api/undo/{key}').status_code,404)
+        self.assertEqual(c.post(apply).json()['count'],1)
+        self.assertEqual(self.day('2026-12-03')['totals']['calories'],180)
+        c.delete(f'/api/templates/{tid}')
+        self.assertEqual(c.get('/api/templates').json(),[])
+
     def test_profile_photo(self):
         import base64
         from io import BytesIO

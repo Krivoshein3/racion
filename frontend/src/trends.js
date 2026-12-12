@@ -1,3 +1,4 @@
+import { analysisUI, noteScores, forecast, smoothWeight } from './habits.js';
 export function shift(date,n) {
   const d=new Date(date+'T12:00:00Z');
   d.setUTCDate(d.getUTCDate()+n);
@@ -50,14 +51,16 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     <button id="note-delete" class="logout-button" hidden>Удалить заметку</button>
     <p id="note-error" role="status" class="error-text"></p></article>`);
   const tagButtons=()=>[...document.querySelectorAll('[data-tag]')];
+  const analysis=analysisUI({$,state,number,localDate,busy},groups);
+  const scores=noteScores($);
   const noteText=$('#note-text');
   function draft() {
     if(!noteDate) return;
     const tags=tagButtons().filter(b=>b.getAttribute('aria-pressed')==='true').map(b=>b.dataset.tag);
-    drafts.set(noteDate,{text:noteText.value,tags});
+    drafts.set(noteDate,{text:noteText.value,tags,...scores.read()});
     $('#note-count').textContent=noteText.value.length+' / 4000 · черновик';
   }
-  noteText.oninput=draft;
+  $('#note-editor').oninput=draft;
   $('#note-editor').onclick=e=>{
     const button=e.target.closest('[data-tag]');
     if (!button) return;
@@ -65,9 +68,9 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     draft();
   };
   function present(note,editing=false) {
-    const exists=note.text||note.tags.length;
+    const exists=note.text||note.tags.length||scores.describe(note);
     $('#note-saved').hidden=editing;
-    $('#note-saved').textContent=[note.tags.map(t=>labels[t]).join('   '),note.text].filter(Boolean).join('\n');
+    $('#note-saved').textContent=[note.tags.map(t=>labels[t]).join('   '),scores.describe(note),note.text].filter(Boolean).join('\n');
     $('#note-editor').hidden=!editing;
     $('#note-edit').hidden=editing;
     $('#note-delete').hidden=editing||!exists;
@@ -75,6 +78,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     $('#note-edit').onclick=()=>present(note,true);
     $('#note-cancel').onclick=()=>{drafts.delete(noteDate);present(note);};
     const value=drafts.get(noteDate)||note;
+    scores.fill(value);
     noteText.value=value.text;
     $('#note-count').textContent=value.text.length+' / 4000'+(drafts.has(noteDate)?' · черновик':'');
     for(const b of tagButtons()) b.setAttribute('aria-pressed',String(value.tags.includes(b.dataset.tag)));
@@ -84,6 +88,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     noteDate='';
     for(const id of ['#note-edit','#note-delete','#note-editor']) $(id).hidden=true;
     for(const id of ['#note-saved','#note-error','#note-date']) $(id).textContent='';
+    scores.fill({});
     noteText.value='';
     for(const b of tagButtons()) b.setAttribute('aria-pressed','false');
   }
@@ -105,7 +110,8 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     if(remove && !confirm('Удалить заметку за выбранный день?')) return;
     if(!remove) draft();
     const body=remove?{text:'',tags:[]}:drafts.get(date);
-    if(!remove&&!body.text.trim()&&!body.tags.length) throw Error('Выбери отметку или напиши текст. Для удаления нажми «Отменить», затем «Удалить заметку».');
+    if(!remove&&$('#score-sleep').validity?.valid===false) throw Error('Укажи длительность сна от 0 до 24 часов.');
+    if(!remove&&!body.text.trim()&&!body.tags.length&&!scores.describe(body)) throw Error('Выбери отметку или напиши текст. Для удаления нажми «Отменить», затем «Удалить заметку».');
     const saved=await state.api('/api/notes/'+date,'PUT',body);
     if(epoch!==generation) return;
     if(remove||drafts.get(date)===body) drafts.delete(date);
@@ -163,10 +169,16 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
   }
   function chart(values,keys,goal=null,kg=false) {
     if(!values.length) return '<p class="form-note">Нет данных за период</p>';
-    const colors=['#c8acff','#62e3cd','#ffa995'];
+    const projection=kg?forecast(values):null;
+    if(kg) {
+      values=smoothWeight(values);
+      keys={kg:'Вес, кг',rolling:'Среднее за 7 дней, кг'};
+    }
+    const colors=kg?['#ba9fd4','#70e2c6']:['#c8acff','#62e3cd','#ffa995'];
     const series=Object.entries(keys);
     const all=values.flatMap(v=>series.map(([k])=>v[k]));
     if(goal) all.push(goal);
+    if(projection) all.push(...projection.points.flatMap(p=>[p.lo,p.hi]));
     const rawMin=kg?Math.min(...all)-.2:0;
     const rawMax=Math.max(...all)+(kg ? .2:0);
     const rough=Math.max((rawMax-rawMin)/4,kg ? .1:1);
@@ -176,24 +188,29 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     const max=Math.max(min+step,Math.ceil(rawMax/step)*step);
     const ticks=Array.from({length:Math.round((max-min)/step)+1},(_,i)=>max-i*step);
     const y=n=>100*(max-n)/(max-min);
-    const first=Date.parse(values[0].date), span=Date.parse(values.at(-1).date)-first;
+    const first=Date.parse(values[0].date), span=Date.parse((projection?.points.at(-1)||values.at(-1)).date)-first;
     const x=v=>span?100*(Date.parse(v.date)-first)/span:50;
     const dateLabel=v=>v.date.slice(5).split('-').reverse().join('.');
+    const projected=projection?.points;
+    const path=(arr,key)=>arr.map(p=>x(p)*6+','+y(p[key])*1.8).join(' ');
+    const future=projected?.at(-1);
     const describe=v=>[v.date.split('-').reverse().join('.'),...series.map(([key,label])=>{
       const [name,unit]=label.split(', ');
-      return name+' · '+number(v[key])+' '+unit;
+      return name+' · '+number(v[key])+' '+unit+(key==='rolling'?' ('+v.count+' зам.)':'');
     })].join('\n');
     return `<div class="tools">${series.map(([,label],i)=>`<span style="color:${colors[i]}">● ${label}</span>`).join('')}${goal?' · Цель '+goal+' кг':''}</div>
     <div class="plot">
       ${ticks.map(t=>`<div class="level" style="top:${y(t)}%"><span>${Number(t.toFixed(2)).toLocaleString('ru-RU')}</span></div>`).join('')}
       <svg class="trend" viewBox="0 0 600 180" preserveAspectRatio="none">
-      ${goal?`<path stroke="#64e1c4" stroke-dasharray="6 4" d="M0 ${1.8*y(goal)}h600"/>`:''}
-      ${series.map(([key],i)=>`<polyline vector-effect="non-scaling-stroke" stroke="${colors[i]}" stroke-width="2.5" fill="none" points="${values.map(v=>x(v)*6+','+y(v[key])*1.8).join(' ')}"/>`).join('')}</svg>
+      ${projection?`<polygon fill="#fcb98725" points="${path(projected,'hi')} ${path([...projected].reverse(),'lo')}"/>
+      <polyline fill="none" stroke="#fcb987" stroke-width="2" stroke-dasharray="5 4" points="${path(projected,'mid')}"/>`:''}
+    ${goal?`<path stroke="#64e1c4" stroke-dasharray="6 4" d="M0 ${1.8*y(goal)}h600"/>`:''}
+      ${series.map(([key],i)=>`<polyline vector-effect="non-scaling-stroke" stroke="${colors[i]}" stroke-width="${kg&&!i?1.2:2.5}" opacity="${kg&&!i ? .6:1}" fill="none" points="${values.map(v=>x(v)*6+','+y(v[key])*1.8).join(' ')}"/>`).join('')}</svg>
       ${values.map(v=>`<button class="point" data-date="${v.date}" data-info="${describe(v)}" aria-label="${describe(v)}" style="left:${x(v)}%;width:${Math.min(8,94/values.length)}%">
         ${series.map(([k],i)=>`<i style="top:${y(v[k])}%;background:${colors[i]};--size:${values.length>70?4:9}px"></i>`).join('')}
       </button>`).join('')}
       ${[...new Set([0,Math.floor(values.length/2),values.length-1])].filter(i=>!i||i===values.length-1||(x(values[i])>20&&x(values[i])<80)).map(i=>`<small style="left:${x(values[i])}%">${dateLabel(values[i])}</small>`).join('')}
-    </div>`;
+    </div>${kg?`<p class="form-note">Среднее по имеющимся замерам за 7 календарных дней. ${future?`Пунктирное продолжение на ${future.date} · ${number(future.mid)} кг (ориентир ${number(future.lo)}–${number(future.hi)}). Линейная экстраполяция по ${projection.n} замерам последних 28 дней, полоса ±2 расчётные ошибки прогноза. Фактический вес может выйти за эти границы.`:'Для продолжения тренда нужно от 8 замеров за последние 28 дней с охватом хотя бы двух недель.'}</p>`:''}`;
   }
   document.body.insertAdjacentHTML('beforeend','<div id="graph-tip" role="tooltip" hidden></div>');
   const tip=$('#graph-tip');
@@ -207,14 +224,14 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     tip.style.left=Math.max(6,cx+tip.offsetWidth+20>innerWidth?cx-tip.offsetWidth-12:cx+12)+'px';
     tip.style.top=Math.max(6,Math.min(innerHeight-tip.offsetHeight-6,cy-tip.offsetHeight/2))+'px';
   }
-  for(const id of ['#report','#history','#statistics-content']) {
+  for(const id of ['#report','#history','#statistics-content','#relation','#difference']) {
     $(id).onpointermove=showTip;
     $(id).onfocusin=showTip;
     $(id).onpointerleave=$(id).onfocusout=()=>{tip.hidden=true;};
     $(id).addEventListener('click',()=>{tip.hidden=true;});
   }
   window.addEventListener('scroll',()=>{tip.hidden=true;},true);
-  for(const id of ['#report','#history','#week']) {
+  for(const id of ['#report','#history','#week','#relation']) {
     $(id).onclick=e=>{const el=e.target.closest('[data-date]'); if(el) open(el.dataset.date);};
   }
   async function history() {
@@ -234,6 +251,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
   async function report(a,b,compare) {
     tip.hidden=true;
     const id=++seq;
+    analysis.clear();
     current=null;
     $('#from').value=a;
     $('#until').value=b;
@@ -242,6 +260,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
       const [r,prev]=await Promise.all([get(a,b),compare?get(...compare):null]);
       if(id!==seq) return;
       current={...r,a,b};
+      analysis.update(r,a,b);
       const days=r.days.filter(d=>d.complete);
       const avg=(arr,f)=>arr.reduce((s,d)=>s+f(d),0)/arr.length;
       const old=prev?.days.filter(d=>d.complete);
@@ -257,6 +276,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
   }
   function month(value) {
     tip.hidden=true;
+    analysis.weekly().catch(()=>{ $('#digest').textContent='Не удалось загрузить неделю'; });
     const a=value+'-01';
     const end=first=>shift(shift(first,32).slice(0,7)+'-01',-1);
     previous=[a,end(a),[shift(a,-1).slice(0,7)+'-01',shift(a,-1)]];
@@ -264,7 +284,8 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     $('#monthCaption').textContent='Итоги месяца · '+value;
     get(a,end(a)).then(r=>{
       if(previous?.[0]!==a) return;
-      $('#monthCaption').innerHTML=`Итоги месяца · ${value}<div class="calendar">${weekdays.map(x=>'<small>'+x+'</small>').join('')}${'<i></i>'.repeat((new Date(a).getUTCDay()+6)%7)}${Array.from({length:+end(a).slice(-2)},(_,i)=>cell(shift(a,i),r.days.find(d=>d.date===shift(a,i)),false,"",r.noted?.includes(shift(a,i)))).join('')}</div><p class="form-note">Бирюзовый — день заполнен · розовый — выше цели · серый — не завершён</p>`;
+      $('#monthCaption').innerHTML=`Итоги месяца · ${value}<div class="calendar">${weekdays.map(x=>'<small>'+x+'</small>').join('')}${'<i></i>'.repeat((new Date(a).getUTCDay()+6)%7)}${Array.from({length:+end(a).slice(-2)},(_,i)=>cell(shift(a,i),r.days.find(d=>d.date===shift(a,i)),false,"",r.noted?.includes(shift(a,i)))).join('')}</div><p id="heat-key" class="form-note">Бирюзовый — день заполнен · розовый — выше цели · серый — не завершён</p>`;
+      analysis.calendar(r);
     }).catch(()=>{});
   }
   $('#monthCaption').onclick=e=>{ const el=e.target.closest('[data-date]'); if(el) open(el.dataset.date); };
@@ -310,6 +331,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     refresh().catch(()=>{});
   }
   function reset() {
+    analysis.reset();
     ++epoch; drafts.clear(); clearNote(); tip.hidden=true;
     ++seq; ++weekSeq; clearTimeout(timer);
     current=previous=null;

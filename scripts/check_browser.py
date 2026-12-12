@@ -218,7 +218,10 @@ def run():
                         protein=90+i%11,fat=55+i%15,carbs=220+i%19))
                     assert response.ok
                     assert page.request.put(api_url+'/api/days/'+day+'/status',headers=headers,data={"complete":True}).ok
-                    if i%4==0:
+                    if i>=7:
+                        assert page.request.put(api_url+'/api/notes/'+day, headers=headers,
+                            data={"sleep":6+i%3,"stress":1+i%10,"tags":["calm"]}).ok
+                    if i%2==0:
                         assert page.request.put(api_url+f'/api/weight/{day}?kg={80+i/10}&goal=78',headers=headers).ok
                 page.locator('[data-tab="diary"]').click()
                 page.locator('[data-tab="statistics"]').click()
@@ -234,11 +237,20 @@ def run():
                 expect(page.locator("#graph-tip")).to_contain_text("Жиры")
                 expect(page.locator("#graph-tip")).to_contain_text(" г")
                 page.screenshot(path=str(screenshots / "tooltip.png"))
+                page.locator("#factor").select_option("weekday")
+                expect(page.locator("#relation .mean-row").first).to_be_visible()
+                page.locator("#compare-box summary").click()
+                page.locator("#compare-now").click()
+                expect(page.locator("#difference table")).to_be_visible()
+                page.locator("#relation").scroll_into_view_if_needed()
+                page.screenshot(path=str(screenshots / "insights.png"))
                 page.locator('[data-tab="diary"]').click()
                 page.emulate_media(reduced_motion="no-preference")
                 page.locator("#note-edit").click()
                 page.locator('[data-tag="calm"]').click()
                 page.locator('[data-tag="walk"]').click()
+                page.locator("#score-sleep").fill("7.5")
+                page.locator("#score-stress").select_option("6")
                 page.locator("#note-text").fill("Прогулка у реки")
                 page.locator("#note-save").click()
                 expect(page.locator("#note-saved")).to_contain_text("Прогулка у реки")
@@ -252,6 +264,8 @@ def run():
                 page.reload()
                 expect(page.locator("#note-saved")).to_contain_text("Прогулка у реки")
                 page.locator("#note-edit").click()
+                expect(page.locator("#score-sleep")).to_have_value("7.5")
+                expect(page.locator("#score-stress")).to_have_value("6")
                 page.locator('#note-text').scroll_into_view_if_needed()
                 page.screenshot(path=str(screenshots / "journal.png"))
                 page.locator("#note-cancel").click()
@@ -260,6 +274,23 @@ def run():
                 expect(page.locator(".search-result").first).to_contain_text("Котлет")
                 page.wait_for_timeout(500)
                 page.screenshot(path=str(screenshots / "catalog.png"))
+                page.locator(".search-result").first.click()
+                page.locator("#unit").select_option("шт.")
+                page.locator("#unit-size").fill("85")
+                page.locator("#qty").fill("2")
+                expect(page.locator("#portion-grams")).to_have_value("170")
+                meal=page.locator("#food-meal").input_value()
+                count=page.locator("[data-delete]").count()
+                page.locator("#food-submit").click()
+                expect(page.locator("[data-delete]")).to_have_count(count+1)
+                page.locator("#templates summary").click()
+                page.locator("#template-meal").select_option(meal)
+                page.locator("#template-name").fill("Перед парами")
+                page.locator("#template-save").click()
+                expect(page.locator("#template-list [data-apply]")).to_be_visible()
+                page.locator("[data-delete]").last.click()
+                page.locator("#undo-box button").click()
+                expect(page.locator("[data-delete]")).to_have_count(count+1)
                 assert not errors, errors
                 browser.close()
                 print("Browser check passed: calorie overflow, pointer/keyboard macro selection, activity create/edit, persistence, statistics, 390px/320px layouts, reduced motion; no page errors.")

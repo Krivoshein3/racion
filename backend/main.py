@@ -228,6 +228,8 @@ class ProfileOut(Profile):
 
 
 class ProductOut(NutrientsOut):
+    unit: str | None = None
+    unit_grams: float | None = None
     favorite:bool=False
     id: int
     name: str
@@ -249,7 +251,23 @@ class EntryOut(NutrientsOut):
     grams: float | None
 
 
+class Template(StrictModel):
+    day: date
+    name: str = Field(min_length=1,max_length=64)
+    meal: Meal
+
+
+class PortionSize(StrictModel):
+    unit: Literal["шт.","ломтик","стакан","тарелка","ч. л.","ст. л.","мл","порция"]
+    grams: float = Field(gt=0,le=10000)
+
+
 class DayNote(StrictModel):
+    sleep: float | None = Field(None,ge=0,le=24)
+    quality: int | None = Field(None,ge=1,le=10)
+    stress: int | None = Field(None,ge=1,le=10)
+    energy: int | None = Field(None,ge=1,le=10)
+    hunger: int | None = Field(None,ge=1,le=10)
     text: str = Field(default="", max_length=4000)
     tags: list[Literal["happy","calm","sad","anxious","angry","inspired","well","tired","head",
                        "stomach","cold","pain","rested","insomnia","stress","walk","sport","friends"]] = Field(
@@ -476,23 +494,24 @@ def create_app(db_path=None, seed_path=None):
 
     @app.get("/api/products", tags=["Продукты"], response_model=ProductPage)
     def search_products(q: str = Query(default="", max_length=160), limit: int = Query(default=30, ge=1, le=100),
-                        offset: int = Query(default=0, ge=0), shelf: Literal["all","favorite","recent","mine","dish"]="all",
+                        offset: int = Query(default=0, ge=0), meal: Meal | None = None, shelf: Literal["all","favorite","recent","mine","dish"]="all",
                         user_id: int = Depends(current_user)):
         query = normalized(q)
         words = tokens(query)
         conditions = ' AND '.join('instr(search,?)>0' for _ in words)
         filters = {"favorite":"f.product_id IS NOT NULL","recent":"r.last_id IS NOT NULL",
                    "mine":"owner_id IS NOT NULL","dish":"source_id LIKE 'dish-%'","all":"1"}
-        order = 'r.last_id DESC,' if shelf == 'recent' else ''
+        order = 'r.last_id DESC,' if shelf == 'recent' else 'coalesce(r.uses,0) DESC,'
         sql = f""" FROM products p
             LEFT JOIN favorites f ON p.id=f.product_id AND f.user_id=?
-            LEFT JOIN (SELECT product_id,max(id) last_id FROM user_entries WHERE user_id=? GROUP BY product_id) r ON p.id=r.product_id
+            LEFT JOIN (SELECT product_id,max(id) last_id,sum(CASE WHEN meal=? THEN 1 ELSE 0 END) uses FROM user_entries WHERE user_id=? GROUP BY product_id) r ON p.id=r.product_id
+            LEFT JOIN portions u ON p.id=u.pid AND u.user_id=?
             WHERE ((source_id IS NOT NULL AND owner_id IS NULL) OR owner_id=?) AND {filters[shelf]}
             AND (p.id IN (SELECT pid FROM barcodes WHERE user_id=? AND code=?) OR instr(search,?)>0 OR (source_id LIKE 'dish-%' AND {conditions}))"""
-        args = (user_id,user_id,user_id,user_id,query,query,*words)
+        args = (user_id,meal,user_id,user_id,user_id,user_id,query,query,*words)
         with connect(database) as db:
             count = db.execute("SELECT COUNT(*)"+sql,args).fetchone()[0]
-            rows = db.execute("SELECT p.*, f.product_id IS NOT NULL favorite"+sql+f"""
+            rows = db.execute("SELECT p.*,u.unit,u.grams unit_grams, f.product_id IS NOT NULL favorite"+sql+f"""
                 ORDER BY {order} CASE WHEN owner_id IS NOT NULL THEN 0
                 WHEN source='USDA SR Legacy · русское название' THEN 1 WHEN source_id LIKE 'dish-%' THEN 2 ELSE 3 END,
                 instr(search,?)=1 DESC,length(name),id LIMIT ? OFFSET ?""", (*args,query,limit,offset))
@@ -549,6 +568,76 @@ def create_app(db_path=None, seed_path=None):
                 db.execute("INSERT OR REPLACE INTO goals VALUES(?,?)",(user_id,goal))
             return {"kg":kg}
 
+    @app.get("/api/templates", tags=["Шаблоны"])
+    def templates(user_id: int = Depends(current_user)):
+        with connect(database) as db:
+            return [dict(id=r["id"], name=r["name"], meal=r["meal"], items=json.loads(r["items"]))
+                    for r in db.execute("SELECT * FROM meal_templates WHERE user_id=? ORDER BY id DESC", (user_id,))]
+
+    @app.post("/api/templates", tags=["Шаблоны"])
+    def save_template(body: Template, user_id: int = Depends(current_user)):
+        with connect(database) as db:
+            items = [dict(r) for r in db.execute("""SELECT name,grams,product_id,calories,protein,fat,carbs
+                FROM user_entries WHERE user_id=? AND date=? AND meal=? ORDER BY id""",
+                (user_id,body.day.isoformat(),body.meal))]
+            if not items or not body.name.strip():
+                raise HTTPException(422,"Укажи название и выбери заполненный приём пищи")
+            cur = db.execute("INSERT INTO meal_templates(user_id,name,meal,items) VALUES(?,?,?,?)",
+                             (user_id,body.name.strip(),body.meal,json.dumps(items,ensure_ascii=False)))
+            return {"id":cur.lastrowid}
+
+    def append_items(db, uid, day, meal, items):
+        ensure_day(db,day,uid)
+        db.executemany("""INSERT INTO user_entries(user_id,date,meal,name,grams,product_id,calories,protein,fat,carbs)
+          VALUES(:uid,:day,:meal,:name,:grams,:product_id,:calories,:protein,:fat,:carbs)""",
+          [dict(item,uid=uid,day=day,meal=meal) for item in items])
+        db.execute("UPDATE user_days SET complete=0 WHERE user_id=? AND date=?",(uid,day))
+        return {"count":len(items)}
+
+    @app.post("/api/templates/{tid}", tags=["Шаблоны"])
+    def apply_template(tid:int, day:date, meal:Meal, user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            row=db.execute("SELECT items FROM meal_templates WHERE user_id=? AND id=?",(user_id,tid)).fetchone()
+            if not row:
+                raise HTTPException(404,"Шаблон не найден")
+            return append_items(db,user_id,day.isoformat(),meal,json.loads(row[0]))
+
+    @app.delete("/api/templates/{tid}", tags=["Шаблоны"])
+    def remove_template(tid:int, user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            db.execute("DELETE FROM meal_templates WHERE id=? AND user_id=?",(tid,user_id))
+        return Response(status_code=204)
+
+    @app.put("/api/portions/{pid}",tags=["Продукты"])
+    def save_portion(pid:int, body:PortionSize, user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            accessible(db,user_id,pid)
+            db.execute("INSERT OR REPLACE INTO portions VALUES(?,?,?,?)",(user_id,pid,body.unit,body.grams))
+            return body
+
+    @app.post("/api/entries/{entry_id}/remove",tags=["Дневник"])
+    def remove_temporarily(entry_id:int,user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            db.execute("DELETE FROM removed_entries WHERE expires<?",(time.time(),))
+            row=db.execute("SELECT * FROM user_entries WHERE id=? AND user_id=?",(entry_id,user_id)).fetchone()
+            if not row:
+                raise HTTPException(404,"Запись не найдена")
+            cur=db.execute("INSERT INTO removed_entries(user_id,body,expires) VALUES(?,?,?)",
+                           (user_id,json.dumps(dict(row)),time.time()+15))
+            db.execute("DELETE FROM user_entries WHERE id=? AND user_id=?",(entry_id,user_id))
+            db.execute("UPDATE user_days SET complete=0 WHERE user_id=? AND date=?",(user_id,row["date"]))
+            return {"undo":cur.lastrowid}
+
+    @app.post("/api/undo/{key}",tags=["Дневник"])
+    def undo_removal(key:int,user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            row=db.execute("DELETE FROM removed_entries WHERE id=? AND user_id=? AND expires>=? RETURNING body",
+                           (key,user_id,time.time())).fetchone()
+            if not row:
+                raise HTTPException(404,"Время отмены истекло")
+            item=json.loads(row[0])
+            return append_items(db,user_id,item["date"],item["meal"],[item])
+
     @app.get("/api/trends",tags=["Статистика"])
     def trends(start:date,end:date,user_id:int=Depends(current_user)):
         if not 0 <= (end-start).days <= 365:
@@ -557,15 +646,19 @@ def create_app(db_path=None, seed_path=None):
             args=(user_id,start.isoformat(),end.isoformat())
             days = [dict(r) for r in db.execute("""SELECT d.date,d.complete,d.target,d.maintenance,
                 coalesce(sum(e.calories),0) food,coalesce(sum(e.protein),0) protein,
+                sum(CASE WHEN e.meal='snack' THEN 1 ELSE 0 END) snacks,
+                sum(CASE WHEN e.meal='dinner' THEN e.calories ELSE 0 END) dinner,
+                (SELECT count(*) FROM user_activities a WHERE a.date=d.date AND a.user_id=d.user_id AND a.kind='workout') workouts,
                 coalesce(sum(e.fat),0) fat,coalesce(sum(e.carbs),0) carbs,
                 (SELECT coalesce(sum(calories),0) FROM user_activities a WHERE a.date=d.date AND a.user_id=d.user_id) burned
                 FROM user_days d LEFT JOIN user_entries e USING(user_id,date)
                 WHERE d.user_id=? AND d.date BETWEEN ? AND ? GROUP BY d.date ORDER BY d.date""",args)]
             weights = [dict(r) for r in db.execute("SELECT date,kg FROM weights WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date",args)]
             goal=db.execute("SELECT kg FROM goals WHERE user_id=?",(user_id,)).fetchone()
-            noted = [row[0] for row in db.execute(
-                "SELECT date FROM day_notes WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date", args)]
-            return dict(days=days,weights=weights,noted=noted,goal=goal[0] if goal else None)
+            notes = {}
+            for row in db.execute("SELECT date,body FROM day_notes WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date",args):
+                notes[row[0]] = DayNote.model_validate_json(row[1]).model_dump(exclude={"text"},exclude_none=True)
+            return dict(days=days,weights=weights,noted=list(notes),notes=notes,goal=goal[0] if goal else None)
 
     @app.get("/api/excel",tags=["Статистика"])
     def export_excel(start:date,end:date,user_id:int=Depends(current_user)):
@@ -591,21 +684,21 @@ def create_app(db_path=None, seed_path=None):
                 dict(values, search=normalized(body.name), owner_id=user_id))
             return dict(values, id=cursor.lastrowid, source="Пользователь", source_id=None)
 
-    @app.get("/api/notes/{day}", tags=["Заметки"], response_model=DayNote)
+    @app.get("/api/notes/{day}", tags=["Заметки"], response_model=DayNote, response_model_exclude_none=True)
     def read_note(day: date, user_id: int = Depends(current_user)):
         with connect(database) as db:
             row = db.execute("SELECT body FROM day_notes WHERE user_id=? AND date=?",
                              (user_id, day.isoformat())).fetchone()
             return json.loads(row[0]) if row else DayNote()
 
-    @app.put("/api/notes/{day}", tags=["Заметки"], response_model=DayNote)
+    @app.put("/api/notes/{day}", tags=["Заметки"], response_model=DayNote, response_model_exclude_none=True)
     def save_note(day: date, body: DayNote, user_id: int = Depends(current_user)):
         """Пустая заметка удаляет запись. Итоги питания и отметка полного дня сохраняются."""
         key = (user_id, day.isoformat())
         body.tags = list(dict.fromkeys(body.tags))
         body.text = body.text.strip()
         with connect(database) as db:
-            if body.text or body.tags:
+            if body.text or body.tags or any(v is not None for v in (body.sleep,body.quality,body.stress,body.energy,body.hunger)):
                 db.execute("INSERT OR REPLACE INTO day_notes(user_id,date,body) VALUES(?,?,?)",
                            (*key, body.model_dump_json()))
             else:
