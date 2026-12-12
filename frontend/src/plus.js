@@ -3,6 +3,7 @@ import { trends } from './trends.js';
 export function enhance(ctx) {
   const {state, $, esc, number, localDate, busy, notify, renderSelected, loadDay, updateActivityForm} = ctx;
   const stats = trends(ctx);
+  const personal = personalization(ctx);
   const foodError = $('#food-error');
   let parts = [], sports = {}, generation = 0;
   const add = (at, html) => $(at).insertAdjacentHTML('beforebegin', html);
@@ -154,7 +155,7 @@ export function enhance(ctx) {
     }).catch(()=>notify('Доступен ручной расчёт тренировок'));
     stats.account(id,()=>generation);
   }
-  return {...stats,account,selected,sportForm,
+  return {...stats,...personal,account,selected,sportForm,
     sportEdit(a){ sport.value=a?.calculation==='sport'?a.name:''; },
     sportSave(body){
       if (body.kind==='workout' && sport.value) {
@@ -170,7 +171,154 @@ export function enhance(ctx) {
       $('#shortcuts').hidden=!!entry;
     },
     shelf:()=>$('#shelf').value,
-    reset(){ generation++; parts=[]; stats.reset(); $('#parts').innerHTML=''; }
+    reset(){ personal.configureTap(false); personal.showPhoto(null); generation++; parts=[]; stats.reset(); $('#parts').innerHTML=''; }
   };
 }
+function personalization({$,state,number}) {
+  const menu=$('#nav-switch');
+  const sidebar=$('#sidebar');
+  const desktop=matchMedia('(min-width:851px)');
+  function setLayout() {
+    let hidden=false;
+    try { hidden=localStorage.getItem('racion.hideMenu')==='yes'; } catch { /* use default */ }
+    collapse(desktop.matches && hidden);
+  }
+  function collapse(hidden) {
+    document.body.classList.toggle('menu-closed',hidden);
+    sidebar.inert=hidden;
+    menu.setAttribute('aria-expanded',String(!hidden));
+    menu.title=hidden?'Показать меню':'Скрыть меню';
+    menu.setAttribute('aria-label',menu.title);
+  }
+  menu.onclick=()=>{
+    const hidden=menu.getAttribute('aria-expanded')==='true';
+    collapse(hidden);
+    try { localStorage.setItem('racion.hideMenu',hidden?'yes':'no'); } catch { /* session only */ }
+  };
+  desktop.addEventListener?.('change',setLayout);
+  setLayout();
+
+  const picker=$('#avatar-file');
+  const hint=$('#photo-hint');
+  const promptText=hint.textContent;
+  const submit=$('#profile-form button[type=submit]');
+  let avatar='', attempt=0, preparing=false;
+  function paint(element,src,name) {
+    element.textContent=name?.trim().charAt(0).toUpperCase()||'Я';
+    if(src?.startsWith('data:image/jpeg;base64,')) {
+      const img=document.createElement('img');
+      img.alt='';
+      img.src=src;
+      element.replaceChildren(img);
+    }
+  }
+  function preview() {
+    paint($('#photo-preview'),avatar,$('#profile-name').value);
+    $('#remove-avatar').hidden=!avatar;
+    $('#pick-avatar').textContent=avatar?'Заменить фото':'Выбрать фото';
+  }
+  function showPhoto(profile) {
+    ++attempt;
+    preparing=false;
+    submit.disabled=false;
+    avatar=profile?.avatar?.startsWith('data:image/jpeg;base64,')?profile.avatar:'';
+    picker.value='';
+    hint.textContent=promptText;
+    paint($('#profile-shortcut'),avatar,profile?.name);
+    preview();
+  }
+  $('#profile-name').addEventListener('input',()=>{ if (!avatar) preview(); });
+  $('#pick-avatar').onclick=()=>picker.click();
+  $('#remove-avatar').onclick=()=>{
+    ++attempt;
+    avatar='';
+    preparing=false;
+    submit.disabled=false;
+    preview();
+    hint.textContent='Чтобы убрать фото, сохрани профиль.';
+  };
+  picker.onchange=async()=>{
+    const file=picker.files[0];
+    if(!file) return;
+    picker.value='';
+    const id=++attempt;
+    preparing=true;
+    submit.disabled=true;
+    hint.textContent='Готовим миниатюру…';
+    let bitmap;
+    try {
+      if(!['image/jpeg','image/webp','image/png'].includes(file.type)||file.size>10*1024*1024) {
+        hint.textContent='Выбери JPG, PNG или WebP до 10 МБ.';
+        return;
+      }
+      bitmap=await createImageBitmap(file);
+      if(id!==attempt) return;
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=256;
+      const ctx=canvas.getContext('2d');
+      ctx.fillStyle='#412556';
+      ctx.fillRect(0,0,256,256);
+      const side=Math.min(bitmap.width,bitmap.height);
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(bitmap,(bitmap.width-side)/2,(bitmap.height-side)/2,side,side,0,0,256,256);
+      avatar=canvas.toDataURL('image/jpeg',.88);
+      preview();
+      hint.textContent='Фото выбрано. Сохрани профиль, чтобы применить.';
+    } catch {
+      if(id===attempt) hint.textContent='Не удалось открыть фото. Попробуй другую картинку.';
+    } finally {
+      bitmap?.close();
+      if(id===attempt) {preparing=false;submit.disabled=false;}
+    }
+  };
+
+  // A separate overlay keeps taps out of diary data, API requests and the real ring.
+  const tap=$('#tap-ring');
+  const palette=['#d0acff','#78e8d2','#ffb18b','#ffa4da','#8dcfff'];
+  let frame=0, from=0, peak=0, start=0, score=0;
+  function stop() {
+    cancelAnimationFrame(frame);
+    frame=from=peak=score=0;
+    tap.classList.remove('playing');
+  }
+  function configureTap(allowed) {
+    stop();
+    tap.hidden=!allowed;
+  }
+  function draw(now) {
+    const elapsed=Math.max(0,now-start);
+    const hold=340;
+    const fall=Math.min(2600,520+Math.sqrt(peak)*16);
+    const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if(elapsed>=hold+fall) { stop(); return; }
+    const raise=reduced?1:1-(1-Math.min(1,elapsed/135))**3;
+    const decay=Math.max(0,(elapsed-hold)/fall);
+    score=(from+(peak-from)*raise)*(reduced?1:1-decay*decay*(3-2*decay));
+    const total=Math.max(1,Math.round(score));
+    const target=state.day?.target||2200;
+    const lap=Math.floor((total-1)/target);
+    const fraction=(total-lap*target)/target;
+    $('#tap-track').setAttribute('stroke',lap?palette[(lap-1)%palette.length]:'none');
+    $('#tap-arc').setAttribute('stroke',palette[lap%palette.length]);
+    $('#tap-arc').setAttribute('stroke-dasharray',`${fraction*100} 100`);
+    $('#tap-value').textContent=number(total);
+    $('#tap-lap').textContent=`Круг ${lap+1} · +100 за тап`;
+    frame=requestAnimationFrame(draw);
+  }
+  tap.onclick=()=>{
+    if(tap.hidden||!state.day||state.ringMode!=='calories') return;
+    const now=performance.now();
+    from=score;
+    peak=(now-start<=340?peak:Math.round(score))+100;
+    start=now;
+    cancelAnimationFrame(frame);
+    tap.classList.add('playing');
+    draw(now);
+  };
+  return {configureTap,showPhoto,photo(){
+    if(preparing) throw Error('Дождись загрузки фотографии');
+    return avatar;
+  }};
+}
+
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});

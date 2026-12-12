@@ -56,6 +56,24 @@ class DiaryTests(unittest.TestCase):
     def stats(self):
         return self.client.get("/api/statistics?month=2026-12").json()
 
+    def test_profile_photo(self):
+        import base64
+        from io import BytesIO
+        from PIL import Image
+        buf = BytesIO()
+        Image.new("RGB", (256, 256), "teal").save(buf, "JPEG")
+        avatar = "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+        self.profile(avatar=avatar)
+        c = self.client
+        self.assertEqual(c.get("/api/profile").json()["avatar"], avatar)
+        for bad in ["https://example.com/a.jpg", "data:image/jpeg;base64,AAAA", "x"*160001]:
+            self.assertEqual(c.put("/api/profile", json=PROFILE | {"avatar":bad}).status_code,422)
+        auth = c.headers["Authorization"]
+        authorize(c,self.path,"second_photo")
+        self.assertEqual(self.profile()["avatar"],"")
+        c.headers["Authorization"] = auth
+        self.assertEqual(self.profile(avatar="")["avatar"],"")
+
     def test_export_and_avatar(self):
         import base64
         import io

@@ -56,7 +56,30 @@ class AuthOut(BaseModel):
 
 
 class Profile(StrictModel):
-    avatar: Literal["","🍏","🍇","🥑","🍓","🍊","🥝","🍒","🫐"] = ""
+    avatar: str = Field(default="", max_length=160000, description="Квадратное фото JPEG 256×256 в виде data URL")
+
+    @field_validator("avatar")
+    @classmethod
+    def validate_avatar(cls, value):
+        # Keep older profiles readable.
+        if value in ("","🍏","🍇","🥑","🍓","🍊","🥝","🍒","🫐"):
+            return value
+        import base64
+        from io import BytesIO
+        from PIL import Image
+        prefix = "data:image/jpeg;base64,"
+        if not value.startswith(prefix):
+            raise ValueError("Нужна фотография JPEG")
+        try:
+            raw = base64.b64decode(value[len(prefix):], validate=True)
+            with Image.open(BytesIO(raw), formats=["JPEG"]) as image:
+                if image.size != (256, 256):
+                    raise ValueError("Нужен размер 256×256")
+                image.load()
+        except (ValueError, OSError, Image.DecompressionBombError) as exc:
+            raise ValueError("Некорректная миниатюра фото") from exc
+        return value
+
     name: str = Field(default="", max_length=60)
     age: int = Field(ge=18, le=100)
     sex: Literal["male", "female"]

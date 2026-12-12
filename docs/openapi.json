@@ -2496,18 +2496,9 @@
         "properties": {
           "avatar": {
             "type": "string",
-            "enum": [
-              "",
-              "🍏",
-              "🍇",
-              "🥑",
-              "🍓",
-              "🍊",
-              "🥝",
-              "🍒",
-              "🫐"
-            ],
+            "maxLength": 160000,
             "title": "Avatar",
+            "description": "Квадратное фото JPEG 256×256 в виде data URL",
             "default": ""
           },
           "name": {
@@ -2591,18 +2582,9 @@
         "properties": {
           "avatar": {
             "type": "string",
-            "enum": [
-              "",
-              "🍏",
-              "🍇",
-              "🥑",
-              "🍓",
-              "🍊",
-              "🥝",
-              "🍒",
-              "🫐"
-            ],
+            "maxLength": 160000,
             "title": "Avatar",
+            "description": "Квадратное фото JPEG 256×256 в виде data URL",
             "default": ""
           },
           "name": {

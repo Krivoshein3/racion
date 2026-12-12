@@ -39,6 +39,7 @@ async function showTab(tab) {
   if (!state.api) { $('#connection-dialog').showModal(); return; }
   if (!state.user) { showAuth(); return; }
   if (!state.profile) tab = 'profile';
+  if (tab!=='diary') plus?.configureTap(false);
   state.tab = tab;
   $('#welcome').hidden = true;
   $('#auth').hidden = true;
@@ -142,11 +143,12 @@ function populateProfile() {
       if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value ?? '';
     }
     $('#profile-estimate').textContent = `Поддержание: ${number(state.profile.maintenance)} · цель: ${number(state.profile.target)} ккал`;
-    $('#profile-shortcut').textContent = state.profile.avatar || state.profile.name?.charAt(0).toUpperCase() || 'Я';
+    $('#profile-shortcut').textContent = state.profile.name?.charAt(0).toUpperCase() || 'Я';
   } else {
     $('#profile-estimate').textContent = '';
     $('#profile-shortcut').textContent = 'Я';
   }
+  plus?.showPhoto(state.profile);
 }
 
 async function connectServer(value) {
@@ -213,6 +215,7 @@ function renderRing() {
   if (!state.day) return;
   const day = state.day;
   const ring = calorieRing(day.totals.calories, day.target, day.activity_calories);
+  plus?.configureTap(ring.progress===0 && state.ringMode==='calories');
   const nutrientMode = state.ringMode === 'nutrients';
   const stage = $('#ring-stage');
   stage.dataset.mode = state.ringMode;
@@ -300,6 +303,7 @@ function renderDay(day) {
 
 async function loadDay() {
   const request = ++state.dayRequest;
+  plus?.configureTap(false);
   plus?.clearNote();
   state.day = null;
   $('#meals').innerHTML = '<p class="muted">Загружаем дневник…</p>';
@@ -505,7 +509,7 @@ $('#profile-form').addEventListener('submit', event => {
   const values = new FormData(event.currentTarget);
   const expectedUser = state.user?.id, expectedApi = state.api;
   busy(event.submitter, async () => {
-    const profile = await expectedApi('/api/profile', 'PUT', {...profileBody(values), avatar:values.get('avatar')||''});
+    const profile = await expectedApi('/api/profile', 'PUT', {...profileBody(values), avatar:plus?.photo()||''});
     if (state.user?.id !== expectedUser || state.api !== expectedApi) return;
     state.profile = profile;
     populateProfile();
