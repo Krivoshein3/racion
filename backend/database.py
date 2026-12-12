@@ -5,6 +5,11 @@ from contextlib import contextmanager
 from pathlib import Path
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS barcodes(user_id INTEGER,code TEXT,pid INTEGER,PRIMARY KEY(user_id,code));
+CREATE TABLE IF NOT EXISTS favorites(user_id INTEGER,product_id INTEGER,PRIMARY KEY(user_id,product_id));
+CREATE TABLE IF NOT EXISTS recipes(product_id INTEGER PRIMARY KEY,body TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS weights(user_id INTEGER,date TEXT,kg REAL,PRIMARY KEY(user_id,date));
+CREATE TABLE IF NOT EXISTS goals(user_id INTEGER PRIMARY KEY,kg REAL);
 CREATE TABLE IF NOT EXISTS profile(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS products(
  id INTEGER PRIMARY KEY, name TEXT NOT NULL, search TEXT NOT NULL,
@@ -88,6 +93,9 @@ def initialize(path, seed_path):
             if column not in columns:
                 db.execute(f"ALTER TABLE activities ADD COLUMN {column} {definition}")
         products = json.loads(Path(seed_path).read_text(encoding="utf-8"))
+        if Path(seed_path).name == "products.json":
+            from backend.dishes import dishes
+            products.extend(dishes())
         db.executemany("""INSERT OR IGNORE INTO products
           (name,search,calories,protein,fat,carbs,source,source_id)
           VALUES (:name,:search,:calories,:protein,:fat,:carbs,:source,:source_id)""",

@@ -1,4 +1,4 @@
-import { MEALS, ACTIVITY_KINDS, NUTRIENTS, number, escapeHtml as esc, localDate, normalizeServer, profileBody, entryBody, createApi, calorieRing, nutrientSegments, walkingEstimate, serverCandidates } from './core.js';
+import { MEALS, ACTIVITY_KINDS, NUTRIENTS, number, escapeHtml as esc, localDate, normalizeServer, profileBody, entryBody, createApi, calorieRing, nutrientSegments, walkingEstimate, serverCandidates } from './core.js'; import { enhance } from './plus.js';
 
 const $ = selector => document.querySelector(selector);
 const $$ = selector => [...document.querySelectorAll(selector)];
@@ -66,6 +66,7 @@ function clearStoredAuth(base) {
   }
 }
 function clearUserState() {
+  plus?.reset();
   state.user = null; state.profile = null; state.day = null;
   state.selected = null; state.editing = null; state.editingActivity = null;
   state.dayRequest++; state.statsRequest++; state.searchRequest++;
@@ -113,6 +114,7 @@ async function loadPersonalProfile() {
   catch (error) { if (error.status !== 409) throw error; }
   if (state.user?.id !== expectedUser || state.api !== expectedApi) return;
   state.profile = profile;
+  plus?.account();
   $('#account-username').textContent = state.user.username;
   $('#account-box').hidden = false;
   populateProfile();
@@ -157,7 +159,7 @@ async function connectServer(value) {
   catch (error) { if (request !== connectionRequest) return; throw error; }
   if (request !== connectionRequest) return;
   if (health.status !== 'ok' || typeof health.products !== 'number') throw Error('По этому адресу нет сервера дневника питания');
-  if (health.version !== '1.3.0') throw Error('Обнови и перезапусти сервер: для аккаунтов нужна версия 1.3.0');
+  if (health.version !== '2.0.0') throw Error('Обнови и перезапусти сервер: для аккаунтов нужна версия 2.0.0');
   clearUserState();
   state.api = api;
   state.server = base;
@@ -306,6 +308,7 @@ async function loadDay() {
     if (request !== state.dayRequest) return;
     state.day = day;
     renderDay(day);
+    plus?.week(day);
   } catch (error) {
     if (request === state.dayRequest) $('#meals').innerHTML = '<p class="error-text">Не удалось загрузить день. Проверь подключение.</p>';
     throw error;
@@ -342,6 +345,7 @@ function openFood(meal = 'breakfast', entry = null) {
   $('#food-form').reset();
   $('#food-error').textContent = '';
   state.editing = entry;
+  plus?.food(entry);
   $('#food-modes').hidden = Boolean(entry);
   $('#food-date').textContent = new Date(state.day.date + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }).toUpperCase();
   $('#food-title').textContent = entry ? 'Изменить запись' : 'Добавить еду';
@@ -362,6 +366,7 @@ function openFood(meal = 'breakfast', entry = null) {
 function renderSelected() {
   const product = state.selected;
   $('#selected-product').hidden = !product;
+  plus?.selected(product);
   if (!product) return;
   $('#selected-product').innerHTML = `${esc(product.name)}<small>${number(product.calories)} ккал · Б ${number(product.protein)} · Ж ${number(product.fat)} · У ${number(product.carbs)} на 100 г</small><small>${esc(product.source)}</small>`;
   const grams = Number($('#portion-grams').value) || 0;
@@ -372,7 +377,7 @@ async function searchProducts(append = false) {
   const request = ++state.searchRequest;
   const offset = append ? searchItems.length : 0;
   if (!append) $('#search-results').innerHTML = '<p class="form-note">Ищем продукты…</p>';
-  const result = await state.api(`/api/products?q=${encodeURIComponent($('#product-search').value)}&limit=30&offset=${offset}`);
+  const result = await state.api(`/api/products?q=${encodeURIComponent($('#product-search').value)}&shelf=${plus?.shelf() || 'all'}&limit=30&offset=${offset}`);
   if (request !== state.searchRequest || state.mode !== 'search') return;
   searchItems = append ? [...searchItems, ...result.items] : result.items;
   $('#search-results').innerHTML = searchItems.length ? searchItems.map(p => `<button type="button" class="search-result" data-product="${p.id}"><span>${esc(p.name)}<small>${esc(p.source)}</small></span><strong>${number(p.calories)} ккал</strong></button>`).join('') + (result.total > searchItems.length ? `<button type="button" class="secondary full" id="more-products">Показать ещё · ${searchItems.length} из ${result.total}</button>` : '') : '<p class="form-note">Ничего не найдено. Создай свой продукт или добавь быструю запись.</p>';
@@ -381,7 +386,7 @@ async function searchProducts(append = false) {
 async function saveFood() {
   const values = new FormData($('#food-form'));
   if (state.mode === 'custom') {
-    const body = { name: values.get('name').trim(), ...Object.fromEntries(['calories', 'protein', 'fat', 'carbs'].map(k => [k, Number(values.get(k))])) };
+    const body = { name: values.get('name')?.trim(), ...Object.fromEntries(['calories', 'protein', 'fat', 'carbs'].map(k => [k, Number(values.get(k))])) };
     const product = await state.api('/api/products', 'POST', body);
     setFoodMode('search');
     state.searchRequest++;
@@ -407,6 +412,7 @@ function openActivity(activity = null) {
   if (!state.day) return;
   state.editingActivity = activity;
   $('#activity-form').reset();
+  plus?.sportEdit(activity);
   $('#activity-error').textContent = '';
   $('#activity-title').textContent = activity ? 'Изменить активность' : 'Добавить активность';
   if (activity) for (const key of ['kind', 'name', 'minutes', 'calories', 'steps', 'pace', 'calculation']) $('#activity-form').elements.namedItem(key).value = activity[key] ?? (key === 'pace' ? 'normal' : key === 'calculation' ? 'manual' : '');
@@ -430,7 +436,7 @@ function updateActivityForm() {
   $('#activity-minutes').required = mode === 'duration';
   $('#walking-steps').disabled = mode !== 'steps';
   $('#walking-steps').required = mode === 'steps';
-  if (mode === 'manual') return;
+  if (plus?.sportForm() || mode === 'manual') return;
   const weight = state.editingActivity?.weight_kg || state.profile.weight;
   const height = state.editingActivity?.height_cm || state.profile.height;
   const estimate = walkingEstimate({ weight, height, pace: $('#walking-pace').value,
@@ -442,11 +448,12 @@ function updateActivityForm() {
 async function saveActivity() {
   const values = new FormData($('#activity-form'));
   const calculation = values.get('kind') === 'walk' ? values.get('calculation') : 'manual';
-  const body = { kind: values.get('kind'), name: values.get('name').trim() || ACTIVITY_KINDS[values.get('kind')], calculation,
+  const body = { kind: values.get('kind'), name: values.get('name')?.trim() || ACTIVITY_KINDS[values.get('kind')], calculation,
     minutes: calculation === 'steps' ? null : values.get('minutes') ? Number(values.get('minutes')) : null };
   if (calculation === 'manual') body.calories = Number(values.get('calories'));
   else body.pace = values.get('pace');
   if (calculation === 'steps') body.steps = Number(values.get('steps'));
+  plus?.sportSave(body);
   if (state.editingActivity) await state.api(`/api/activities/${state.editingActivity.id}`, 'PATCH', body);
   else await state.api('/api/activities', 'POST', { ...body, date: state.day.date });
   $('#activity-dialog').close();
@@ -459,6 +466,7 @@ async function loadStatistics() {
   $('#statistics-content').innerHTML = '<p class="muted">Собираем статистику…</p>';
   const data = await state.api(`/api/statistics?month=${$('#month').value}`);
   if (request !== state.statsRequest) return;
+  plus?.month(data.month);
   const days = new Map(data.days.map(day => [Number(day.date.slice(-2)), day]));
   const max = Math.max(1000, ...data.days.flatMap(day => [day.adjusted_target, day.totals.calories])) * 1.15;
   const cards = `<div class="stats-grid"><article class="stat-card"><small>Заполнено дней</small><strong>${data.complete_days} <small>/ ${data.calendar_days}</small></strong><p>Баланс только по полным дням</p></article><article class="stat-card"><small>Средняя калорийность</small><strong>${data.average.calories === null ? '—' : number(data.average.calories)}</strong><p>ккал за заполненный день</p></article><article class="stat-card"><small>${data.balance === null || data.balance >= 0 ? 'Расчётный дефицит' : 'Расчётный избыток'}</small><strong>${data.balance === null ? '—' : number(Math.abs(data.balance))}</strong><p>ккал · учтена доп. активность</p></article><article class="stat-card"><small>Активность</small><strong>${data.activity_calories === null ? '—' : number(data.activity_calories)}</strong><p>ккал за заполненные дни</p></article></div>`;
@@ -466,7 +474,7 @@ async function loadStatistics() {
     const day = days.get(index + 1);
     const value = day?.totals.calories ?? 0;
     const title = `${index + 1}: ${day ? `${number(value)} ккал, цель с активностью ${number(day.adjusted_target)}, ${day.complete ? 'заполнен' : 'не завершён'}` : 'нет данных'}`;
-    return `<div class="chart-column ${day ? (day.complete ? '' : 'incomplete') : 'no-data'}" title="${esc(title)}"><div class="chart-bar" style="height:${Math.max(1, value / max * 100)}%"></div>${day ? `<div class="chart-target" style="bottom:${day.adjusted_target / max * 100}%"></div>` : ''}<span class="chart-label">${index + 1}</span></div>`;
+    return `<div data-day="${data.month}-${String(index+1).padStart(2,'0')}" class="chart-column ${day ? (day.complete ? '' : 'incomplete') : 'no-data'}" title="${esc(title)}"><div class="chart-bar" style="height:${Math.max(1, value / max * 100)}%"></div>${day ? `<div class="chart-target" style="bottom:${day.adjusted_target / max * 100}%"></div>` : ''}<span class="chart-label">${index + 1}</span></div>`;
   }).join('');
   $('#statistics-content').innerHTML = cards + `<article class="panel"><div class="chart-header"><h2>Калории по дням</h2><div class="legend"><span><i></i>День заполнен</span><span><i class="partial"></i>Не завершён</span><span><i class="target"></i>Цель с активностью</span></div></div><div class="chart-scroll"><div class="chart" role="img" aria-label="Калории за месяц. Точные значения в истории ниже.">${columns}</div></div><p class="chart-values">${data.complete_days ? `Средние БЖУ: Б ${number(data.average.protein)} г · Ж ${number(data.average.fat)} г · У ${number(data.average.carbs)} г` : 'Подтверди заполнение хотя бы одного дня, чтобы увидеть средние значения.'}</p></article>
     <article class="panel month-list"><h2>Энергетический эквивалент</h2><p class="muted">${data.fat_equivalent_kg === null ? 'Пока нет полностью заполненных дней.' : `${data.balance >= 0 ? 'Дефицит' : 'Избыток'} по ${data.complete_days} заполненным дням соответствует примерно ${number(Math.abs(data.fat_equivalent_kg))} кг жировой ткани по условной модели 7700 ккал/кг.`}</p><p class="form-note">Это энергетический эквивалент, а не измеренная потеря или прибавка жира. Расход энергии приблизителен. Незавершённые дни исключены.</p></article>
@@ -596,4 +604,6 @@ async function autoConnect() {
   notify('Сервер пока недоступен. Запусти его и нажми «Повторить подключение». Адрес сохранён.', true);
   console.info('Connection unavailable:', failure?.message);
 }
+let plus;
+if (typeof enhance === 'function') plus = enhance({ state, $, esc, number, localDate, busy, notify, showTab, searchProducts, renderSelected, loadDay, updateActivityForm });
 autoConnect();

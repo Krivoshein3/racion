@@ -56,6 +56,37 @@ class DiaryTests(unittest.TestCase):
     def stats(self):
         return self.client.get("/api/statistics?month=2026-12").json()
 
+    def test_sport_estimate(self):
+        self.profile()
+        res=self.activity(kind='workout',calculation='sport',name='Бег трусцой',minutes=30,calories=None)
+        self.assertEqual(res.json()['calories'],260)
+        self.assertEqual(self.activity(kind='workout',calculation='sport',name='Бег трусцой').status_code,422)
+
+    def test_personal_tools(self):
+        self.profile()
+        c=self.client
+        self.food()
+        self.assertEqual(c.post('/api/copy/2026-12-02?origin=2026-12-01&meal=breakfast').json()['count'],1)
+        c.put('/api/weight/2026-12-02?kg=82&goal=75')
+        r=c.get('/api/trends?start=2026-12-01&end=2026-12-02').json()
+        self.assertEqual([x['food'] for x in r['days']],[180,180])
+        self.assertEqual(r['weights'][0]['kg'],82)
+        self.assertEqual(r['goal'],75)
+        body=dict(name='Сырники',output=200,items=[dict(pid=1,grams=250)])
+        p=c.post('/api/recipes',json=body).json()
+        self.assertEqual(p['calories'],150)
+        pid=p['id']
+        c.put(f'/api/favorites/{pid}?enabled=true')
+        c.put(f'/api/barcodes/{pid}?code=12345678')
+        self.assertEqual(c.get('/api/products?q=12345678&shelf=favorite').json()['total'],1)
+        authorize(c,self.path,'second')
+        self.assertEqual(c.get('/api/products?shelf=favorite').json()['total'],0)
+        self.assertEqual(c.put(f'/api/favorites/{pid}?enabled=true').status_code,404)
+        self.assertEqual(c.get('/api/trends?start=2026-12-01&end=2026-12-02').json()['days'],[])
+        self.assertEqual(c.get('/api/monitor').status_code,403)
+        body['items'][0]['pid']=pid
+        self.assertEqual(c.post('/api/recipes',json=body).status_code,404)
+
     def test_profile_formula_and_requirement(self):
         self.assertEqual(self.client.get("/api/profile").status_code, 409)
         p = self.profile()
@@ -306,6 +337,9 @@ class CatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             with TestClient(create_app(Path(directory) / 'catalog.db')) as client:
                 authorize(client, Path(directory) / 'catalog.db')
+                for q in ["борщ","борш","котлеты","куриная котлета","котлета куриная"]:
+                    results=client.get("/api/products",params={"q":q,"shelf":"dish"}).json()
+                    self.assertGreater(results["total"],1,q)
                 result = client.get('/api/products', params={'q': 'гречка'}).json()
                 self.assertGreater(result['total'], 1)
                 self.assertTrue(result['items'][0]['source_id'].startswith('usda-'))

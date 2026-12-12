@@ -1,3 +1,4 @@
+from backend.dishes import tokens
 import calendar
 import json
 import os
@@ -80,6 +81,17 @@ class Product(StrictModel):
         return self
 
 
+class Ingredient(StrictModel):
+    pid:int
+    grams:float=Field(gt=0,le=50000)
+
+
+class Recipe(StrictModel):
+    name:str=Field(max_length=160)
+    output:float=Field(gt=0,le=50000)
+    items:list[Ingredient]=Field(min_length=1,max_length=100)
+
+
 class Entry(StrictModel):
     date: date
     meal: Meal
@@ -117,12 +129,18 @@ class EntryUpdate(StrictModel):
     carbs: float | None = Field(default=None, ge=0, le=2000)
 
 
+SPORTS = {"Бег трусцой":7.5,"Велосипед до 16 км/ч":4,"Велосипед 19–22 км/ч":8,
+          "Плавание спокойное":5.8,"Плавание быстрое":9.8,"Силовая обычная":3.5,
+          "Силовая интенсивная":6,"Футбол любительский":7,"Футбол соревновательный":9.5,
+          "Баскетбол броски":5,"Баскетбол игра":8,"Лестница медленно":4.5,"Лестница подъём":6.8}
+
+
 class ActivityDetails(StrictModel):
     kind: ActivityKind
     name: str = Field(min_length=1, max_length=120)
     minutes: int | None = Field(default=None, ge=1, le=1440)
     calories: float | None = Field(default=None, gt=0, le=10000, description="Только для ручного ввода; в авто-режимах рассчитывается сервером")
-    calculation: Literal["manual", "duration", "steps"] = "manual"
+    calculation: Literal["manual", "duration", "steps", "sport"] = "manual"
     steps: int | None = Field(default=None, ge=1, le=100000)
     pace: Literal["slow", "normal", "brisk"] = "normal"
 
@@ -131,7 +149,10 @@ class ActivityDetails(StrictModel):
         self.name = self.name.strip()
         if not self.name:
             raise ValueError("Укажите название активности")
-        if self.calculation == "manual":
+        if self.calculation == "sport":
+            if self.kind!="workout" or self.name not in SPORTS or not self.minutes or self.calories is not None or self.steps is not None:
+                raise ValueError("Выбери тренировку и длительность")
+        elif self.calculation == "manual":
             if self.calories is None or self.steps is not None:
                 raise ValueError("Для ручного ввода укажите калории; шаги вводятся в отдельном режиме")
         else:
@@ -183,6 +204,7 @@ class ProfileOut(Profile):
 
 
 class ProductOut(NutrientsOut):
+    favorite:bool=False
     id: int
     name: str
     source: str
@@ -257,6 +279,12 @@ def resolve_activity(body, db, user_id, original=None):
     if body.calculation != "manual":
         profile = get_profile(db, user_id)
         weight = original["weight_kg"] if original and original["weight_kg"] else profile["weight"]
+        if body.calculation=="sport":
+            met=SPORTS[body.name]
+            calories=round((met-1)*weight*body.minutes/60,2)
+            if calories>10000:
+                raise HTTPException(422,"Проверь длительность")
+            return dict(values,met=met,calories=calories,weight_kg=weight,estimated_minutes=body.minutes)
         height = original["height_cm"] if original and original["height_cm"] else profile["height"]
         try:
             values.update(walking_estimate(weight, height, body.pace, minutes=body.minutes, steps=body.steps))
@@ -299,18 +327,33 @@ def create_app(db_path=None, seed_path=None):
     @asynccontextmanager
     async def lifespan(app):
         initialize(database, seed)
+        if db_path is None and os.getenv("DIARY_BACKUP","1")=="1":
+            from backend.storage import daily
+            daily(database)
         yield
 
-    app = FastAPI(title="Рацион · Дневник питания API", version="1.3.0", lifespan=lifespan,
+    app = FastAPI(title="Рацион · Дневник питания API", version="2.0.0", lifespan=lifespan,
                   description="Многопользовательский дневник: регистрация, вход, личные профиль и история, общий справочник и личные продукты. Для защищённых запросов укажите Bearer-токен из ответа входа.")
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization"])
     bearer = HTTPBearer(auto_error=False)
     limiter = RateLimiter()
 
+    metrics=dict(requests=0,errors=0,ms=0.)
+    started=time.monotonic()
+
     @app.middleware('http')
     async def private_responses(request: Request, call_next):
-        response = await call_next(request)
+        before=time.monotonic()
+        metrics["requests"]+=1
+        try:
+            response = await call_next(request)
+            metrics["errors"]+=int(response.status_code>=400)
+        except Exception:
+            metrics["errors"]+=1
+            raise
+        finally:
+            metrics["ms"]+=(time.monotonic()-before)*1000
         if request.url.path.startswith('/api/'):
             response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
@@ -375,7 +418,7 @@ def create_app(db_path=None, seed_path=None):
     def health():
         with connect(database) as db:
             count = db.execute("SELECT COUNT(*) FROM products WHERE source_id IS NOT NULL AND owner_id IS NULL").fetchone()[0]
-        return {"status": "ok", "products": count, "version": "1.3.0"}
+        return {"status": "ok", "products": count, "version": "2.0.0"}
 
     @app.get("/api/profile", tags=["Профиль"], response_model=ProfileOut)
     def read_profile(user_id: int = Depends(current_user)):
@@ -389,17 +432,116 @@ def create_app(db_path=None, seed_path=None):
                        (user_id, json.dumps(body.model_dump(), ensure_ascii=False)))
             return get_profile(db, user_id)
 
-    @app.get("/api/products", tags=["Продукты"], response_model=ProductPage,
-             description="Поиск по названию. КБЖУ на 100 г съедобной части.")
-    def search_products(q: str = Query(default="", max_length=160), limit: int = Query(default=30, ge=1, le=100), offset: int = Query(default=0, ge=0), user_id: int = Depends(current_user)):
-        query = normalized(q)
+    @app.get("/api/sports",tags=["Активность"])
+    def sports():
+        return SPORTS
+
+    @app.put("/api/barcodes/{pid}",tags=["Продукты"])
+    def barcode(pid:int,code:str=Query(pattern=r"^[0-9]{8,14}$"),user_id:int=Depends(current_user)):
         with connect(database) as db:
-            count = db.execute("SELECT COUNT(*) FROM products WHERE instr(search,?)>0 AND ((source_id IS NOT NULL AND owner_id IS NULL) OR owner_id=?)", (query, user_id)).fetchone()[0]
-            rows = db.execute("""SELECT id,name,calories,protein,fat,carbs,source,source_id FROM products
-                WHERE instr(search,?)>0 AND ((source_id IS NOT NULL AND owner_id IS NULL) OR owner_id=?) ORDER BY CASE WHEN source='Пользователь' THEN 0
-                WHEN source='USDA SR Legacy · русское название' THEN 1 ELSE 2 END,
-                length(name),id LIMIT ? OFFSET ?""", (query, user_id, limit, offset))
+            accessible(db,user_id,pid)
+            db.execute("INSERT OR REPLACE INTO barcodes VALUES(?,?,?)",(user_id,code,pid))
+            return {"code":code}
+
+    @app.get("/api/products", tags=["Продукты"], response_model=ProductPage)
+    def search_products(q: str = Query(default="", max_length=160), limit: int = Query(default=30, ge=1, le=100),
+                        offset: int = Query(default=0, ge=0), shelf: Literal["all","favorite","recent","mine","dish"]="all",
+                        user_id: int = Depends(current_user)):
+        query = normalized(q)
+        words = tokens(query)
+        conditions = ' AND '.join('instr(search,?)>0' for _ in words)
+        filters = {"favorite":"f.product_id IS NOT NULL","recent":"r.last_id IS NOT NULL",
+                   "mine":"owner_id IS NOT NULL","dish":"source_id LIKE 'dish-%'","all":"1"}
+        order = 'r.last_id DESC,' if shelf == 'recent' else ''
+        sql = f""" FROM products p
+            LEFT JOIN favorites f ON p.id=f.product_id AND f.user_id=?
+            LEFT JOIN (SELECT product_id,max(id) last_id FROM user_entries WHERE user_id=? GROUP BY product_id) r ON p.id=r.product_id
+            WHERE ((source_id IS NOT NULL AND owner_id IS NULL) OR owner_id=?) AND {filters[shelf]}
+            AND (p.id IN (SELECT pid FROM barcodes WHERE user_id=? AND code=?) OR instr(search,?)>0 OR (source_id LIKE 'dish-%' AND {conditions}))"""
+        args = (user_id,user_id,user_id,user_id,query,query,*words)
+        with connect(database) as db:
+            count = db.execute("SELECT COUNT(*)"+sql,args).fetchone()[0]
+            rows = db.execute("SELECT p.*, f.product_id IS NOT NULL favorite"+sql+f"""
+                ORDER BY {order} CASE WHEN owner_id IS NOT NULL THEN 0
+                WHEN source='USDA SR Legacy · русское название' THEN 1 WHEN source_id LIKE 'dish-%' THEN 2 ELSE 3 END,
+                instr(search,?)=1 DESC,length(name),id LIMIT ? OFFSET ?""", (*args,query,limit,offset))
             return {"items": [dict(r) for r in rows], "total": count}
+
+    def accessible(db, uid, pid):
+        row = db.execute("SELECT * FROM products WHERE id=? AND ((source_id IS NOT NULL AND owner_id IS NULL) OR owner_id=?)",(pid,uid)).fetchone()
+        if not row:
+            raise HTTPException(404,"Продукт не найден")
+        return row
+
+    @app.put("/api/favorites/{pid}",tags=["Продукты"])
+    def favorite(pid:int, enabled:bool, user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            accessible(db,user_id,pid)
+            db.execute("INSERT OR IGNORE INTO favorites VALUES(?,?)" if enabled else
+                       "DELETE FROM favorites WHERE user_id=? AND product_id=?", (user_id,pid))
+            return {"favorite":enabled}
+
+    @app.post("/api/recipes",tags=["Продукты"],response_model=ProductOut)
+    def recipe(body:Recipe,user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            ingredients = [(accessible(db,user_id,x.pid),x.grams) for x in body.items]
+            values = [round(sum(p[k]*g for p,g in ingredients)/body.output,2) for k in NUTRIENTS]
+            if values[0]>1000 or sum(values[1:])>101:
+                raise HTTPException(422,"Проверь массу готового блюда")
+            name = body.name.strip()
+            if not name:
+                raise HTTPException(422,"Укажи название")
+            pid = db.execute("""INSERT INTO products(name,search,calories,protein,fat,carbs,source,owner_id)
+                              VALUES(?,?,?,?,?,?,'Мой рецепт',?)""",(name,normalized(name),*values,user_id)).lastrowid
+            db.execute("INSERT INTO recipes VALUES(?,?)",(pid,body.model_dump_json()))
+            return dict(accessible(db,user_id,pid))
+
+    @app.post("/api/copy/{destination}",tags=["Дневник"])
+    def copy_meal(destination:date, origin:date, meal:Meal, user_id:int=Depends(current_user)):
+        if destination==origin:
+            raise HTTPException(422,"Выбери другую дату")
+        with connect(database) as db:
+            ensure_day(db,destination.isoformat(),user_id)
+            n = db.execute("""INSERT INTO user_entries(user_id,date,meal,product_id,name,grams,calories,protein,fat,carbs)
+              SELECT user_id,?,meal,product_id,name,grams,calories,protein,fat,carbs FROM user_entries
+              WHERE user_id=? AND date=? AND meal=?""",(destination.isoformat(),user_id,origin.isoformat(),meal)).rowcount
+            if not n:
+                raise HTTPException(404,"В этом приёме пищи нет записей")
+            db.execute("UPDATE user_days SET complete=0 WHERE user_id=? AND date=?",(user_id,destination.isoformat()))
+            return {"count":n}
+
+    @app.put("/api/weight/{day}",tags=["Профиль"])
+    def weight(day:date, kg:float=Query(ge=35,le=350), goal:float|None=Query(None,ge=35,le=350), user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            db.execute("INSERT OR REPLACE INTO weights VALUES(?,?,?)",(user_id,day.isoformat(),kg))
+            if goal is not None:
+                db.execute("INSERT OR REPLACE INTO goals VALUES(?,?)",(user_id,goal))
+            return {"kg":kg}
+
+    @app.get("/api/trends",tags=["Статистика"])
+    def trends(start:date,end:date,user_id:int=Depends(current_user)):
+        if not 0 <= (end-start).days <= 365:
+            raise HTTPException(422,"Выбери период до 366 дней")
+        with connect(database) as db:
+            args=(user_id,start.isoformat(),end.isoformat())
+            days = [dict(r) for r in db.execute("""SELECT d.date,d.complete,d.target,d.maintenance,
+                coalesce(sum(e.calories),0) food,coalesce(sum(e.protein),0) protein,
+                coalesce(sum(e.fat),0) fat,coalesce(sum(e.carbs),0) carbs,
+                (SELECT coalesce(sum(calories),0) FROM user_activities a WHERE a.date=d.date AND a.user_id=d.user_id) burned
+                FROM user_days d LEFT JOIN user_entries e USING(user_id,date)
+                WHERE d.user_id=? AND d.date BETWEEN ? AND ? GROUP BY d.date ORDER BY d.date""",args)]
+            weights = [dict(r) for r in db.execute("SELECT date,kg FROM weights WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date",args)]
+            goal=db.execute("SELECT kg FROM goals WHERE user_id=?",(user_id,)).fetchone()
+            return dict(days=days,weights=weights,goal=goal[0] if goal else None)
+
+    @app.get("/api/monitor",tags=["Администрирование"])
+    def monitor(user_id:int=Depends(current_user)):
+        with connect(database) as db:
+            admin=os.getenv("DIARY_ADMIN_ID")
+            if not admin or admin!=str(user_id):
+                raise HTTPException(403,"Только для администратора")
+            return dict(metrics,seconds=int(time.monotonic()-started),users=db.execute("SELECT count(*) FROM users").fetchone()[0],
+                        bytes=Path(database).stat().st_size,version=app.version)
 
     @app.post("/api/products", status_code=201, tags=["Продукты"], response_model=ProductOut)
     def add_product(body: Product, user_id: int = Depends(current_user)):

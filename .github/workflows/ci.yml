@@ -16,7 +16,15 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: pip install -r requirements.txt
-      - run: python -m unittest discover -s backend/tests -v
+      - run: pip install coverage ruff
+      - run: ruff check backend scripts --select E9,F63,F7,F82
+      - run: coverage run --source=backend -m unittest discover -s backend/tests -v
+      - run: coverage report -m
+      - run: coverage html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: htmlcov/
       - run: python scripts/export_openapi.py
       - run: git diff --exit-code -- docs/openapi.json
   frontend-tests:
@@ -42,6 +50,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - run: npx --yes eslint@9 --no-config-lookup --rule 'no-unreachable:error' --rule 'no-dupe-keys:error' src/
       - run: npm run check
       - run: npm run build
   browser:
@@ -58,6 +67,11 @@ jobs:
       - run: pip install -r requirements.txt -r requirements-dev.txt
       - run: python -m playwright install --with-deps chromium
       - run: python scripts/check_browser.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: browser-screenshots
+          path: tmp/browser-check/
   docker:
     name: Container smoke test
     runs-on: ubuntu-latest
@@ -77,3 +91,13 @@ jobs:
           exit 1
       - if: always()
         run: docker rm -f diary-test || true
+  audit:
+    name: Python dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.txt -r requirements-dev.txt

@@ -18,7 +18,7 @@ def open_when_ready():
     for _ in range(60):
         try:
             with urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=1) as response:
-                if json.load(response).get('version') == '1.3.0':
+                if json.load(response).get('version') == '2.0.0':
                     webbrowser.open('http://localhost:8000')
                     return
         except OSError:

@@ -373,3 +373,36 @@ dialog::backdrop { background: #130a20aa; backdrop-filter: blur(7px); }
 @media (prefers-reduced-motion:reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+.extra {padding:22px;margin:18px 0;overflow-wrap:anywhere}
+.extra summary {cursor:pointer;color:var(--purple)}
+.tools {display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0;font-size:13px}
+.tools :is(input,select,label) {min-width:0;flex:1 1 124px;width:auto;max-width:100%}
+.tools button,.calendar button {color:#ebdeff;background:#ba94ee15;border-radius:14px;padding:10px 12px;transition:background .18s}
+.tools button:hover,.calendar button:hover,.calendar .chosen {background:#9e6dcb55}
+.categories {flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin;padding-bottom:5px}
+.categories button {padding:7px 10px;color:#dabfff;font-size:12px}
+#recipe {padding:14px;background:#231633;border-radius:16px;margin:12px 0}
+.calendar {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:5px;margin:16px 0;font-size:13px}
+.calendar button {display:grid;justify-items:center;gap:6px;padding:8px 0;font-size:12px}
+.calendar b {display:grid;place-items:center;background:conic-gradient(var(--tone) var(--pct),#ffffff16 0);width:32px;height:32px;border-radius:50%}
+.calendar b span {background:#382448;border-radius:50%;width:26px;line-height:26px}
+.calendar b:after {content:"";width:5px;height:5px;border-radius:50%;background:var(--tone);margin-top:5px}
+.calendar b {padding-top:3px;margin-bottom:8px}
+.trend {display:block;width:100%;height:148px}
+.trend g,.chart-column {cursor:pointer}
+.trend g:hover circle {stroke:white;stroke-width:2}
+@media (prefers-reduced-motion:no-preference) {
+ .trend,.view:not([hidden]),.meals-grid {animation:appear .32s ease-out}
+ .loading,.meals-grid>.muted {animation:appear 1s infinite alternate}
+ @keyframes appear {from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:none}}
+}
+@media(max-width:620px){
+ .sidebar nav {position:fixed;bottom:0;left:0;right:0;z-index:20;background:#21132df7;padding:8px 6px calc(8px + env(safe-area-inset-bottom));justify-content:space-evenly}
+ .sidebar .nav-item {display:flex;flex-direction:column;gap:4px;padding:6px}
+ body {padding-bottom:85px}
+ .extra {padding:13px}
+ .calendar {gap:2px}
+ .calendar b {width:29px;height:29px}
+ .calendar b span {width:23px;line-height:23px}
+}
