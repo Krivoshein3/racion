@@ -56,6 +56,7 @@ class AuthOut(BaseModel):
 
 
 class Profile(StrictModel):
+    avatar: Literal["","🍏","🍇","🥑","🍓","🍊","🥝","🍒","🫐"] = ""
     name: str = Field(default="", max_length=60)
     age: int = Field(ge=18, le=100)
     sex: Literal["male", "female"]
@@ -533,6 +534,12 @@ def create_app(db_path=None, seed_path=None):
             weights = [dict(r) for r in db.execute("SELECT date,kg FROM weights WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date",args)]
             goal=db.execute("SELECT kg FROM goals WHERE user_id=?",(user_id,)).fetchone()
             return dict(days=days,weights=weights,goal=goal[0] if goal else None)
+
+    @app.get("/api/excel",tags=["Статистика"])
+    def export_excel(start:date,end:date,user_id:int=Depends(current_user)):
+        """Книга Excel за период. Файл передаётся в Base64."""
+        from backend.excel import workbook
+        return {"base64":workbook(trends(start,end,user_id))}
 
     @app.get("/api/monitor",tags=["Администрирование"])
     def monitor(user_id:int=Depends(current_user)):

@@ -142,7 +142,7 @@ function populateProfile() {
       if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value ?? '';
     }
     $('#profile-estimate').textContent = `Поддержание: ${number(state.profile.maintenance)} · цель: ${number(state.profile.target)} ккал`;
-    $('#profile-shortcut').textContent = state.profile.name?.charAt(0).toUpperCase() || 'Я';
+    $('#profile-shortcut').textContent = state.profile.avatar || state.profile.name?.charAt(0).toUpperCase() || 'Я';
   } else {
     $('#profile-estimate').textContent = '';
     $('#profile-shortcut').textContent = 'Я';
@@ -503,7 +503,7 @@ $('#profile-form').addEventListener('submit', event => {
   const values = new FormData(event.currentTarget);
   const expectedUser = state.user?.id, expectedApi = state.api;
   busy(event.submitter, async () => {
-    const profile = await expectedApi('/api/profile', 'PUT', profileBody(values));
+    const profile = await expectedApi('/api/profile', 'PUT', {...profileBody(values), avatar:values.get('avatar')||''});
     if (state.user?.id !== expectedUser || state.api !== expectedApi) return;
     state.profile = profile;
     populateProfile();

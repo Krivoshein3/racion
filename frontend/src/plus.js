@@ -173,3 +173,4 @@ export function enhance(ctx) {
     reset(){ generation++; parts=[]; stats.reset(); $('#parts').innerHTML=''; }
   };
 }
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(()=>{});

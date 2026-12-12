@@ -1,8 +1,8 @@
-![Рацион](frontend/src/icon.svg) [![Проверки](https://github.com/Krivoshein3/racion/actions/workflows/ci.yml/badge.svg)](https://github.com/Krivoshein3/racion/actions/workflows/ci.yml)
+<img src="frontend/src/icon.svg" width="56" alt="Рацион"> [![Проверки](https://github.com/Krivoshein3/racion/actions/workflows/ci.yml/badge.svg)](https://github.com/Krivoshein3/racion/actions/workflows/ci.yml)
 
 # Рацион · дневник питания
 
-Курсовая работа по DevOps и ЛР4 в одном проекте. Версия 1.3: тёмно-фиолетовый интерфейс, интерактивное кольцо калорий и БЖУ, учёт дополнительной активности.
+Курсовая работа по DevOps и ЛР4 в одном проекте. Версия 2.0: тёмно-фиолетовый интерфейс, интерактивное кольцо калорий и БЖУ, учёт дополнительной активности.
 
 
 ## Новое в 2.0
@@ -15,7 +15,7 @@
 
 Тренировки используют активные ккал по весу и длительности с вычетом 1 MET. Значения для 13 вариантов нагрузки подобраны по [Compendium 2024](https://pacompendium.com/) из разделов Sports, Running, Walking, Water Activities, Conditioning Exercise и Bicycling. Расчёт приблизительный. Вес при записи сохраняется в истории.
 
-Календарь открывает выбранную дату. Копирование добавляет записи приёма пищи к существующим и снимает отметку завершения дня. Вес и цель для графика вводятся в профиле отдельно от расчётного веса. Интервал статистики до 366 дней. Кнопка Excel выгружает CSV с разделителем «;» и кодировкой UTF-8. История измерений, избранное, штрихкоды и рецепты разделены по пользователям.
+Календарь открывает выбранную дату. Копирование добавляет записи приёма пищи к существующим и снимает отметку завершения дня. Вес и цель для графика вводятся в профиле отдельно от расчётного веса. Интервал статистики до 366 дней. Кнопка Excel выгружает книгу XLSX. Кнопка CSV выгружает таблицу с разделителем «;» и кодировкой UTF-8. История измерений, избранное, штрихкоды и рецепты разделены по пользователям.
 
 ## Приватный репозиторий
 
@@ -203,3 +203,34 @@ python -m backend.storage tmp/backups/diary-YYYY-MM-DD.db tmp/recovered.db
 $env:DATABASE_PATH = "tmp/recovered.db"
 python scripts/start.py
 ```
+
+## Схема работы
+
+```mermaid
+flowchart LR
+  UI[Браузер или установленное приложение] -->|HTTP + Bearer| API[FastAPI]
+  API --> DB[(SQLite)]
+  DB --> Backup[Локальные копии]
+  API --> Export[Отчёт XLSX]
+  Catalog[USDA и модели блюд] --> DB
+```
+
+```mermaid
+flowchart TD
+  Change[PR или push в main] --> Checks[GitHub Actions]
+  Checks --> Tests[Python, Node и Chromium]
+  Checks --> Audit[Ruff, ESLint, аудит зависимостей]
+  Checks --> Build[Сборка интерфейса и Docker]
+  Tests --> Gate{Успешный push в открытый main?}
+  Audit --> Gate
+  Build --> Gate
+  Gate -->|Да| Deploy[Pages и GHCR]
+  Gate -->|Нет| Stop[Без публикации]
+```
+
+На localhost и HTTPS браузер может установить приложение по манифесту. Сервис-воркер сохраняет только статические файлы. Аккаунты и запись данных требуют работающего API. В [GitHub Actions](https://github.com/Krivoshein3/racion/actions/workflows/ci.yml) у каждого успешного запуска можно скачать browser-screenshots и отчёт coverage.
+
+## История версий
+
+- 2.0 — русские блюда, конструктор рецептов, избранное, поиск штрихкодов, вес, динамика за период, тренировки, экспорт, резервные копии и мониторинг.
+- 1.3 — аккаунты, интерактивное кольцо, история и учёт расхода энергии.

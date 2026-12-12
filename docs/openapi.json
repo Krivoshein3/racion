@@ -733,6 +733,63 @@
         }
       }
     },
+    "/api/excel": {
+      "get": {
+        "tags": [
+          "Статистика"
+        ],
+        "summary": "Export Excel",
+        "description": "Книга Excel за период. Файл передаётся в Base64.",
+        "operationId": "export_excel_api_excel_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "start",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date",
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/monitor": {
       "get": {
         "tags": [
@@ -2291,6 +2348,22 @@
       },
       "Profile": {
         "properties": {
+          "avatar": {
+            "type": "string",
+            "enum": [
+              "",
+              "🍏",
+              "🍇",
+              "🥑",
+              "🍓",
+              "🍊",
+              "🥝",
+              "🍒",
+              "🫐"
+            ],
+            "title": "Avatar",
+            "default": ""
+          },
           "name": {
             "type": "string",
             "maxLength": 60,
@@ -2370,6 +2443,22 @@
       },
       "ProfileOut": {
         "properties": {
+          "avatar": {
+            "type": "string",
+            "enum": [
+              "",
+              "🍏",
+              "🍇",
+              "🥑",
+              "🍓",
+              "🍊",
+              "🥝",
+              "🍒",
+              "🫐"
+            ],
+            "title": "Avatar",
+            "default": ""
+          },
           "name": {
             "type": "string",
             "maxLength": 60,

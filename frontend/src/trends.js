@@ -20,7 +20,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     <h2>Динамика за период</h2><div class="tools">
     <button id="seven">7 дней</button><button id="monthly">Месяц</button><button id="annual">Год</button>
     <input type="date" id="from" aria-label="Начало"><input type="date" id="until" aria-label="Конец">
-    <button id="apply">Показать</button><button id="excel">Excel ↓</button></div>
+    <button id="apply">Показать</button><button id="csv">CSV ↓</button><button id="excel">Excel ↓</button></div>
     <div id="report"></div></article><h2 id="monthCaption"></h2>`);
   const weekdays=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
   function cell(date,d,active=false,label='') {
@@ -91,7 +91,7 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
     try {
       const [r,prev]=await Promise.all([get(a,b),compare?get(...compare):null]);
       if(id!==seq) return;
-      current=r;
+      current={...r,a,b};
       const days=r.days.filter(d=>d.complete);
       const avg=(arr,f)=>arr.reduce((s,d)=>s+f(d),0)/arr.length;
       const old=prev?.days.filter(d=>d.complete);
@@ -121,7 +121,18 @@ export function trends({state,$,busy,number,showTab,localDate,notify}) {
   $('#annual').onclick=()=>report(shift(today,-364),today);
   $('#monthly').onclick=()=>previous&&report(...previous);
   $('#apply').onclick=()=>report($('#from').value,$('#until').value);
-  $('#excel').onclick=()=>{
+  $('#excel').onclick=e=>busy(e.currentTarget,async()=>{
+    if(!current) throw Error('Выбери период');
+    const range=current;
+    const file=await state.api(`/api/excel?start=${range.a}&end=${range.b}`);
+    if (range!==current) return;
+    const link=document.createElement('a');
+    link.download=`Рацион_${range.a}_${range.b}.xlsx`;
+    link.href=URL.createObjectURL(new Blob([Uint8Array.from(atob(file.base64),c=>c.charCodeAt(0))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  });
+  $('#csv').onclick=()=>{
     if(!current) return;
     const rows=[['Дата','Полный день','Съедено','Активность','Баланс','Цель','Белки','Жиры','Углеводы','Вес']];
     const dates=new Set([...current.days,...current.weights].map(v=>v.date));

@@ -172,6 +172,35 @@ def run():
                 page.locator('[data-tab="statistics"]').click()
                 expect(page.locator('#report svg').first).to_be_visible()
                 page.screenshot(path=str(screenshots / "statistics.png"), full_page=True)
+                with page.expect_download() as downloaded:
+                    page.locator('#excel').click()
+                assert downloaded.value.suggested_filename.endswith(".xlsx")
+                import zipfile
+                assert zipfile.is_zipfile(downloaded.value.path())
+                # Fill a throwaway account through the API. No real diary data is used.
+                from datetime import date, timedelta
+                import json
+                auth = page.evaluate("JSON.parse(localStorage.getItem('nutrition.auth.'+encodeURIComponent(" + json.dumps(api_url) + ")))")
+                headers={"Authorization":"Bearer "+auth["token"]}
+                for i in range(1,31):
+                    day=(date.today()-timedelta(days=i)).isoformat()
+                    response=page.request.post(api_url+'/api/entries', headers=headers, data=dict(
+                        date=day,meal="lunch",name="Демо за день",calories=1800+(i*137)%600,
+                        protein=90+i%11,fat=55+i%15,carbs=220+i%19))
+                    assert response.ok
+                    assert page.request.put(api_url+'/api/days/'+day+'/status',headers=headers,data={"complete":True}).ok
+                    if i%4==0:
+                        assert page.request.put(api_url+f'/api/weight/{day}?kg={80+i/10}&goal=78',headers=headers).ok
+                page.locator("#seven").click()
+                expect(page.locator("#report svg")).to_have_count(3)
+                page.wait_for_timeout(650)
+                page.screenshot(path=str(screenshots / "week.png"), full_page=True)
+                page.locator('[data-tab="diary"]').click()
+                page.locator("#add-entry").click()
+                page.locator('[data-query="Котлеты"]').click()
+                expect(page.locator(".search-result").first).to_contain_text("Котлет")
+                page.wait_for_timeout(500)
+                page.screenshot(path=str(screenshots / "catalog.png"))
                 assert not errors, errors
                 browser.close()
                 print("Browser check passed: calorie overflow, pointer/keyboard macro selection, activity create/edit, persistence, statistics, 390px/320px layouts, reduced motion; no page errors.")
