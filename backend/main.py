@@ -381,7 +381,7 @@ def create_app(db_path=None, seed_path=None):
             daily(database)
         yield
 
-    app = FastAPI(title="Рацион · Дневник питания API", version="2.0.0", lifespan=lifespan,
+    app = FastAPI(title="Рацион · Дневник питания API", version="2.3.1", lifespan=lifespan,
                   description="Многопользовательский дневник: регистрация, вход, личные профиль и история, общий справочник и личные продукты. Для защищённых запросов укажите Bearer-токен из ответа входа.")
     app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False,
                        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"], allow_headers=["Content-Type", "Authorization"])
@@ -467,7 +467,7 @@ def create_app(db_path=None, seed_path=None):
     def health():
         with connect(database) as db:
             count = db.execute("SELECT COUNT(*) FROM products WHERE source_id IS NOT NULL AND owner_id IS NULL").fetchone()[0]
-        return {"status": "ok", "products": count, "version": "2.0.0"}
+        return {"status": "ok", "products": count, "version": "2.3.1"}
 
     @app.get("/api/profile", tags=["Профиль"], response_model=ProfileOut)
     def read_profile(user_id: int = Depends(current_user)):

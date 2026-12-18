@@ -161,7 +161,7 @@ async function connectServer(value) {
   catch (error) { if (request !== connectionRequest) return; throw error; }
   if (request !== connectionRequest) return;
   if (health.status !== 'ok' || typeof health.products !== 'number') throw Error('По этому адресу нет сервера дневника питания');
-  if (health.version !== '2.0.0') throw Error('Обнови и перезапусти сервер: для аккаунтов нужна версия 2.0.0');
+  if (!/^2\.\d+\.\d+$/.test(health.version)) throw Error('Обнови и перезапусти сервер: для аккаунтов нужен API версии 2.x');
   clearUserState();
   state.api = api;
   state.server = base;

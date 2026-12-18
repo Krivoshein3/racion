@@ -1,2 +1,25 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Рацион — API</title><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css"></head><body><div id="swagger-ui"></div><script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script><script>window.onload=()=>SwaggerUIBundle({url:'./openapi.json',dom_id:'#swagger-ui',deepLinking:true,persistAuthorization:false});</script></body></html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Рацион · Документация API</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui.css">
+  <style>
+    body{margin:0;background:#faf9fc}header{background:#351d49;color:white;font:16px/1.5 system-ui;padding:20px max(5%,calc(50% - 710px))}
+    nav{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center}strong{font-size:22px;margin-right:auto}
+    header a{color:#ebdcff}header p{margin:12px 0 0;color:#eadff5}code{overflow-wrap:anywhere}
+  </style>
+</head>
+<body>
+  <header>
+    <nav><strong>Рацион · API</strong><a href="../">Дневник</a><a href="./openapi.json">OpenAPI JSON</a><a href="https://github.com/Krivoshein3/racion">GitHub</a></nav>
+    <p>Для выполнения запросов запустите сервер на <code>http://localhost:8000</code>. Для защищённых методов введите токен из ответа на вход через Authorize.</p>
+  </header>
+  <main id="swagger-ui"></main>
+  <script src="https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.17.14/swagger-ui-bundle.js"></script>
+  <script>
+    SwaggerUIBundle({url:'./openapi.json',dom_id:'#swagger-ui',deepLinking:true,persistAuthorization:false,validatorUrl:null,filter:true});
+  </script>
+</body>
+</html>
