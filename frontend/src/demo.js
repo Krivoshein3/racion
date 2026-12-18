@@ -87,7 +87,7 @@ async function demoFetch(input, options = {}) {
   const body = options.body ? JSON.parse(options.body) : null;
   let value, status = 200;
   try {
-    if (path === '/health') value = { status: 'ok', products: demoData.products.length, version: '2.0.0' };
+    if (path === '/health') value = { status: 'ok', products: demoData.products.length, version: '2.3.1' };
     else if (path === '/api/auth/me') value = { id: 1, username: 'demo' };
     else if (path === '/api/profile') {
       if (method === 'PUT') {
